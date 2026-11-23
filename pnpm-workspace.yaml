@@ -1,0 +1,8 @@
+allowBuilds:
+  '@prisma/engines': true
+  esbuild: true
+  prisma: true
+minimumReleaseAgeExclude:
+  - '@anthropic-ai/sdk@1.9.0'
+  - '@xyflow/react@13.0.1'
+  - '@xyflow/system@1.0.0'
