@@ -1,0 +1,135 @@
+// BuilderAI database schema (Prisma ORM 7 + PostgreSQL)
+//
+// - `User`, `Session`, `Account`, `Verification` are the Better Auth core tables.
+// - `Agent` stores each visual agent. The whole canvas (nodes + edges + settings)
+//   lives in the `graph` JSON column and is validated by `src/lib/agents/schema.ts`.
+// - `Conversation` / `Message` keep the optional test-chat history.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─── Better Auth ───
+
+model User {
+  id            String         @id
+  name          String
+  email         String         @unique
+  emailVerified Boolean        @default(false)
+  image         String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  sessions      Session[]
+  accounts      Account[]
+  agents        Agent[]
+  conversations Conversation[]
+
+  @@map("user")
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id
+  providerId            String
+  providerAccountId     String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+// ─── BuilderAI ───
+
+model Agent {
+  id          String         @id @default(cuid())
+  userId      String
+  user        User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  description String         @default("")
+  /// The full canvas: { version, nodes, edges, settings }. See src/lib/agents/schema.ts
+  graph       Json
+  /// Set when the agent was created from a template (e.g. "research-assistant")
+  templateId  String?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  conversations Conversation[]
+
+  @@index([userId, updatedAt])
+  @@map("agent")
+}
+
+model Conversation {
+  id        String    @id @default(cuid())
+  agentId   String
+  agent     Agent     @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  messages  Message[]
+
+  @@index([agentId, userId, updatedAt])
+  @@map("conversation")
+}
+
+enum MessageRole {
+  user
+  assistant
+}
+
+model Message {
+  id             String      @id @default(cuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  role           MessageRole
+  content        String      @db.Text
+  /// Tool calls, routing decisions and notices captured during the run (for UI replay)
+  trace          Json?
+  createdAt      DateTime    @default(now())
+
+  @@index([conversationId, createdAt])
+  @@map("message")
+}
