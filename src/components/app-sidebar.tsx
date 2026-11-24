@@ -2,6 +2,7 @@
 
 import {
   ChartColumnIcon,
+  ChevronDownIcon,
   ChevronRightIcon,
   CircleHelpIcon,
   CloudIcon,
@@ -9,6 +10,9 @@ import {
   HistoryIcon,
   HomeIcon,
   LayoutGridIcon,
+  CircleIcon,
+  PencilIcon,
+  Trash2Icon,
   PanelLeftIcon,
   PlusIcon,
   SearchIcon,
@@ -17,9 +21,24 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
+import { deleteConversation, listUserChats, renameConversation } from "@/lib/actions/conversations";
 import { confirmLeave } from "@/components/builder/unsaved-changes";
+import { LineCue } from "@/components/line-cue";
+import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { useMeasuredMinWidth } from "@/lib/use-min-width";
 import { cn } from "@/lib/utils";
 
@@ -65,14 +84,14 @@ export function AppSidebar({ flush = false }: { flush?: boolean }) {
   const overlay = wide === false && !collapsed;
   // "auto" (not measured yet): collapsed on small screens, open on large ones (see globals.css).
   const state = wide === null ? "auto" : collapsed ? "closed" : "open";
-  const chatId = search.get("chat");
+  const chatId = search.get("c");
 
   // Already on the Assistant with no chat open: a click focuses the message
   // box (the Assistant screen listens for this event) instead of navigating.
   function focusAssistant(event: React.MouseEvent) {
     if (pathname === "/assistant" && !chatId) {
       event.preventDefault();
-      window.dispatchEvent(new Event("Assistant Focus"));
+      window.dispatchEvent(new Event("assistant-focus"));
     }
   }
 
@@ -130,7 +149,10 @@ export function AppSidebar({ flush = false }: { flush?: boolean }) {
             <Row key={item.href} item={item} pathname={pathname} chatId={chatId} onClick={item.href === "/assistant" ? focusAssistant : undefined} />
           ))}
         </nav>
-        <nav className="mt-auto grid gap-0.5">
+
+        <ChatHistory />
+
+        <nav className="mt-auto grid gap-1 pb-3">
           {FOOT.map((item) => (
             <Row key={item.label} item={item} pathname={pathname} chatId={chatId} />
           ))}
@@ -198,5 +220,161 @@ function Row({
     >
       {content}
     </Link>
+  );
+}
+
+function ChatHistory() {
+  const pathname = usePathname();
+  const search = useSearchParams();
+  const router = useRouter();
+  const activeId = search.get("c");
+  const [open, setOpen] = useState(true);
+  const [items, setItems] = useState<{ id: string; title: string }[] | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<{ id: string; title: string } | null>(null);
+  const [renaming, setRenaming] = useState<{ id: string; title: string } | null>(null);
+  const [draft, setDraft] = useState("");
+  // Bumped when a chat run finishes, so a new conversation shows up without a reload.
+  const [runsFinished, setRunsFinished] = useState(0);
+
+  useEffect(() => {
+    const onRunFinished = () => setRunsFinished((count) => count + 1);
+    window.addEventListener("builderai:run-finished", onRunFinished);
+    return () => window.removeEventListener("builderai:run-finished", onRunFinished);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    listUserChats()
+      .then((rows) => {
+        if (!cancelled) setItems(rows);
+      })
+      .catch((error: unknown) => {
+        console.error(error);
+        if (!cancelled) setItems((rows) => rows ?? []);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeId, pathname, runsFinished]);
+
+  return (
+    <div className="mt-4 flex min-h-0 flex-1 flex-col sidebar-closed:hidden">
+      <button
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        className="flex h-8 items-center gap-2 rounded-md px-2 text-sm text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+        aria-expanded={open}
+      >
+        <ChevronDownIcon className={cn("size-3.5 transition-transform", !open && "-rotate-90")} />
+        Chats
+      </button>
+      {open && (
+        <div className="mt-1 min-h-0 flex-1 overflow-y-auto">
+          {items === null ? (
+            <p className="px-2 py-2 text-xs text-muted-foreground">Loading…</p>
+          ) : items.length === 0 ? (
+            <p className="px-2 py-2 text-xs text-muted-foreground">No chats yet.</p>
+          ) : (
+            items.map((chat) => {
+              const on = pathname.startsWith("/assistant") && activeId === chat.id;
+              return (
+                <div key={chat.id} className={cn("group/chat flex items-center rounded-md", on && "bg-sidebar-accent")}>
+                  <Link
+                    href={`/assistant?c=${chat.id}`}
+                    title={chat.title}
+                    className="flex h-9 min-w-0 flex-1 items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
+                    aria-current={on ? "page" : undefined}
+                    onNavigate={confirmLeave}
+                  >
+                    <CircleIcon className="size-3.5 shrink-0" />
+                    <span className="truncate">{chat.title}</span>
+                  </Link>
+                  <button
+                    type="button"
+                    className="rounded p-1 text-muted-foreground opacity-0 hover:text-foreground group-hover/chat:opacity-100 focus-visible:opacity-100 max-lg:opacity-100"
+                    aria-label={`Rename ${chat.title}`}
+                    onClick={() => {
+                      setRenaming(chat);
+                      setDraft(chat.title);
+                    }}
+                  >
+                    <PencilIcon className="size-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    className="mr-1 rounded p-1 text-muted-foreground opacity-0 hover:text-destructive group-hover/chat:opacity-100 focus-visible:opacity-100 max-lg:opacity-100"
+                    aria-label={`Delete ${chat.title}`}
+                    onClick={() => setPendingDelete(chat)}
+                  >
+                    <Trash2Icon className="size-3.5" />
+                  </button>
+                </div>
+              );
+            })
+          )}
+        </div>
+      )}
+      <LineCue className="mt-2 px-2 py-1.5" />
+      <Dialog open={renaming !== null} onOpenChange={(next) => !next && setRenaming(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Rename chat</DialogTitle>
+          </DialogHeader>
+          <form
+            className="grid gap-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!renaming) return;
+              const id = renaming.id;
+              void renameConversation(id, draft).then((result) => {
+                if (!result.ok) return;
+                setItems((rows) => rows?.map((row) => (row.id === id ? { ...row, title: result.title } : row)) ?? null);
+                setRenaming(null);
+                router.refresh();
+              });
+            }}
+          >
+            <Input value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={80} aria-label="Chat name" autoFocus />
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setRenaming(null)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={!draft.trim()}>
+                Save
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+      <AlertDialog open={pendingDelete !== null} onOpenChange={(next) => !next && setPendingDelete(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this chat?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {pendingDelete ? `"${pendingDelete.title}" will be removed. This cannot be undone.` : "This cannot be undone."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                if (!pendingDelete) return;
+                const id = pendingDelete.id;
+                const current = pathname.startsWith("/assistant") && activeId === id;
+                void deleteConversation(id).then(() => {
+                  setItems((rows) => rows?.filter((row) => row.id !== id) ?? null);
+                  setPendingDelete(null);
+                  if (current) router.push("/assistant");
+                  else router.refresh();
+                });
+              }}
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
   );
 }

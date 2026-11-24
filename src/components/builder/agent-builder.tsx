@@ -10,6 +10,7 @@ import {
   Controls,
   type IsValidConnection,
   MiniMap,
+  Panel,
   ReactFlow,
   ReactFlowProvider,
   useEdgesState,
@@ -17,9 +18,10 @@ import {
   useNodesState,
   useReactFlow,
 } from "@xyflow/react";
-import { MousePointerClickIcon } from "lucide-react";
+import { Loader2Icon, MousePointerClickIcon, SquareIcon } from "lucide-react";
 import { useTheme } from "next-themes";
 import {
+  type PointerEvent as ReactPointerEvent,
   useCallback,
   useEffect,
   useMemo,
@@ -28,8 +30,11 @@ import {
   useSyncExternalStore,
 } from "react";
 import { toast } from "sonner";
+import { ChatPanel } from "@/components/chat/chat-panel";
+import { useAgentChat } from "@/components/chat/use-agent-chat";
 import { actionErrorMessage } from "@/components/dashboard/action-errors";
 import { RenameAgentDialog } from "@/components/dashboard/rename-agent-dialog";
+import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { saveAgentGraph } from "@/lib/actions/agents";
 import { createNode } from "@/lib/agents/defaults";
@@ -37,7 +42,8 @@ import { type AgentGraph, type GraphSettings, HANDLES } from "@/lib/agents/schem
 import { type GraphIssue, validateGraph } from "@/lib/agents/validate";
 import { useMinWidth } from "@/lib/use-min-width";
 import { cn } from "@/lib/utils";
-import { BuilderContext } from "./builder-context";
+import type { RunEvent } from "@/lib/runtime/events";
+import { BuilderContext, type NodeRunStatus } from "./builder-context";
 import { BuilderTopbar } from "./builder-topbar";
 import { ConfigPanel } from "./config-panel";
 import { clampGraphToolSettings, clampToolData } from "./config/tool-settings";
@@ -89,9 +95,14 @@ function BuilderInner({ agent, initialGraph }: AgentBuilderProps) {
   const [meta, setMeta] = useState({ name: agent.name, description: agent.description });
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
+  const [chatWidth, setChatWidth] = useState(400);
+  const chatDrag = useRef<{ x: number; width: number } | null>(null);
   const wide = useMinWidth(1024);
+  const [pane, setPane] = useState<"chat" | "flow">("flow");
   const [renameOpen, setRenameOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [nodeStatus, setNodeStatus] = useState<Record<string, NodeRunStatus>>({});
+  const [traversed, setTraversed] = useState<Set<string>>(() => new Set());
   const [saving, setSaving] = useState(false);
   const canvasRef = useRef<HTMLDivElement>(null);
   const { screenToFlowPosition, fitView } = useReactFlow();
@@ -125,17 +136,106 @@ function BuilderInner({ agent, initialGraph }: AgentBuilderProps) {
     for (const issue of issues) if (issue.nodeId) (map[issue.nodeId] ??= []).push(issue);
     return map;
   }, [issues]);
+  const blockingError = issues.find((i) => i.level === "error")?.message ?? null;
   const selected = nodes.find((n) => n.id === selectedId) ?? null;
+  const startNode = nodes.find((n) => n.type === "start");
 
   // Refs give stable callbacks access to the latest state.
   const graphRef = useRef(graph);
   const nodesRef = useRef(nodes);
+  const edgesRef = useRef(edges);
   useEffect(() => {
     graphRef.current = graph;
     nodesRef.current = nodes;
-  }, [graph, nodes]);
+    edgesRef.current = edges;
+  }, [graph, nodes, edges]);
 
-  /* ── Editing helpers ────────────────────────────── */
+  /* — Live run highlighting on the canvas — */
+
+  const runCursor = useRef<{ lastNode: string | null; toolCalls: Map<string, string> }>({
+    lastNode: null,
+    toolCalls: new Map(),
+  });
+
+  const statusRef = useRef<Record<string, NodeRunStatus>>({});
+  const traversedRef = useRef<Set<string>>(new Set());
+
+  /** Turn streamed RunEvents into node glows and animated edges. */
+  const onRunEvents = useCallback((events: RunEvent[]) => {
+    const cursor = runCursor.current;
+    const findEdge = (source: string, target: string, handle?: string) =>
+      edgesRef.current.find(
+        (e) => e.source === source && e.target === target && (handle === undefined || e.sourceHandle === handle),
+      )?.id;
+
+    let status = { ...statusRef.current };
+    let path = traversedRef.current;
+    const markEdge = (edgeId: string | undefined) => {
+      if (!edgeId || path.has(edgeId)) return;
+      if (path === traversedRef.current) path = new Set(path);
+      path.add(edgeId);
+    };
+
+    for (const event of events) {
+      switch (event.type) {
+        case "run_start":
+          status = {};
+          path = new Set();
+          cursor.lastNode = nodesRef.current.find((n) => n.type === "start")?.id ?? null;
+          cursor.toolCalls.clear();
+          break;
+        case "node_start":
+          status[event.nodeId] = "running";
+          if (cursor.lastNode && cursor.lastNode !== event.nodeId) {
+            markEdge(findEdge(cursor.lastNode, event.nodeId));
+            if (status[cursor.lastNode] === "running") status[cursor.lastNode] = "done";
+          }
+          cursor.lastNode = event.nodeId;
+          break;
+        case "node_end":
+          status[event.nodeId] = "done";
+          break;
+        case "tool_start": {
+          if (event.toolNodeId) {
+            status[event.toolNodeId] = "running";
+            cursor.toolCalls.set(event.callId, event.toolNodeId);
+            markEdge(findEdge(event.agentNodeId, event.toolNodeId, HANDLES.tools));
+          }
+          break;
+        }
+        case "tool_end": {
+          const toolNodeId = cursor.toolCalls.get(event.callId);
+          if (toolNodeId) status[toolNodeId] = event.status === "success" ? "done" : "error";
+          break;
+        }
+        case "error": {
+          for (const id of Object.keys(status)) if (status[id] === "running") status[id] = "error";
+          break;
+        }
+        case "stopped":
+          // Stop isn't a failure, so running nodes go back to idle. A timeout marks them as failed.
+          for (const id of Object.keys(status)) {
+            if (status[id] !== "running") continue;
+            if (event.reason === "timeout") status[id] = "error";
+            else delete status[id];
+          }
+          break;
+      }
+    }
+
+    statusRef.current = status;
+    setNodeStatus(status);
+    if (path !== traversedRef.current) {
+      traversedRef.current = path;
+      setTraversed(path);
+    }
+  }, []);
+
+  // Test runs use the live canvas, with out-of-range tool numbers clamped like a save would.
+  const getGraph = useCallback(() => clampGraphToolSettings(graphRef.current), []);
+  const chat = useAgentChat({ agentId: agent.id, getGraph, onEvents: onRunEvents, source: "builder" });
+
+  /* — Editing helpers — */
   const updateNodeData = useCallback(
     (nodeId: string, patch: Record<string, unknown>) => {
       setNodes((all) => all.map((n) => (n.id === nodeId ? { ...n, data: { ...n.data, ...patch } } as FlowNode : n)));
@@ -313,6 +413,7 @@ function BuilderInner({ agent, initialGraph }: AgentBuilderProps) {
     () => edges.map((edge) => {
       const source = nodes.find((n) => n.id === edge.source);
       const isTool = edge.sourceHandle === HANDLES.tools;
+      const active = traversed.has(edge.id);
       let label: string | undefined;
       if (source?.type === "router") {
         label =
@@ -322,6 +423,7 @@ function BuilderInner({ agent, initialGraph }: AgentBuilderProps) {
       }
       return {
         ...edge,
+        animated: active,
         label,
         labelBgPadding: [6, 3] as [number, number],
         labelBgBorderRadius: 6,
@@ -329,20 +431,79 @@ function BuilderInner({ agent, initialGraph }: AgentBuilderProps) {
         labelBgStyle: { fill: "var(--card)", stroke: "var(--border)" },
         style: {
           ...(isTool ? { strokeDasharray: "6 4" } : {}),
-          strokeWidth: 1.75,
+          ...(active ? { stroke: "var(--brand)", strokeWidth: 2.25 } : { strokeWidth: 1.75 }),
         },
       };
     }),
-    [edges, nodes],
+    [edges, nodes, traversed],
   );
 
-  const contextValue = useMemo(() => ({ nodeStatus: {}, issuesByNode }), [issuesByNode]);
+  const toolIdForName = useCallback(
+    (name: string, nodeId: string | null) => {
+      const byId = nodeId ? nodes.find((n) => n.id === nodeId) : undefined;
+      if (byId?.type === "tool") return byId.data.toolId;
+      const byName = nodes.find((n) => n.type === "tool" && n.data.name === name);
+      return byName?.type === "tool" ? byName.data.toolId : name;
+    },
+    [nodes],
+  );
+
+  const contextValue = useMemo(() => ({ nodeStatus, issuesByNode }), [nodeStatus, issuesByNode]);
 
   return (
     <BuilderContext value={contextValue}>
       <div className="flex h-full min-h-0 flex-col bg-background dark:bg-[#121212]">
+        {!wide && (
+          <div className="flex shrink-0 gap-1 border-b p-2">
+            <button type="button" onClick={() => setPane("chat")} className={cn("h-8 flex-1 rounded-md text-sm", pane === "chat" ? "bg-muted font-medium" : "text-muted-foreground")}>
+              Chat
+            </button>
+            <button type="button" onClick={() => setPane("flow")} className={cn("h-8 flex-1 rounded-md text-sm", pane === "flow" ? "bg-muted font-medium" : "text-muted-foreground")}>
+              Flow
+            </button>
+          </div>
+        )}
         <div className="flex min-h-0 flex-1">
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <section
+            style={wide ? { width: chatWidth } : undefined}
+            className={cn(
+              "relative flex min-h-0 flex-col bg-background dark:bg-[#121212]",
+              wide ? "shrink-0 border-r" : pane === "chat" ? "w-full" : "hidden",
+            )}
+          >
+            {wide && (
+              <div
+                role="separator"
+                aria-orientation="vertical"
+                aria-label="Resize chat"
+                aria-valuenow={chatWidth}
+                className="absolute top-0 -right-1 z-20 h-full w-2 cursor-col-resize hover:bg-brand/50"
+                onPointerDown={(event: ReactPointerEvent<HTMLDivElement>) => {
+                  chatDrag.current = { x: event.clientX, width: chatWidth };
+                  event.currentTarget.setPointerCapture(event.pointerId);
+                }}
+                onPointerMove={(event: ReactPointerEvent<HTMLDivElement>) => {
+                  const drag = chatDrag.current;
+                  if (!drag) return;
+                  const next = drag.width + event.clientX - drag.x;
+                  setChatWidth(Math.min(720, Math.max(280, next)));
+                }}
+                onPointerUp={() => {
+                  chatDrag.current = null;
+                }}
+              />
+            )}
+            <ChatPanel
+              plain
+              title={meta.name}
+              agentId={agent.id}
+              chat={chat}
+              welcomeMessage={startNode?.type === "start" ? startNode.data.welcomeMessage : ""}
+              blockingError={blockingError}
+              toolIdForName={toolIdForName}
+            />
+          </section>
+          <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", !wide && pane !== "flow" && "hidden")}>
             <BuilderTopbar
               agentId={agent.id}
               name={meta.name}
@@ -392,6 +553,16 @@ function BuilderInner({ agent, initialGraph }: AgentBuilderProps) {
                     nodeBorderRadius={8}
                     className="hidden! rounded-lg border sm:block!"
                   />
+                  {chat.isRunning && (
+                    <Panel position="top-center">
+                      <div className="flex items-center gap-2 rounded-full border bg-card py-1 pr-1 pl-3 text-xs shadow-md">
+                        <Loader2Icon className="size-3.5 animate-spin text-brand" /> Running agent…
+                        <Button size="xs" variant="secondary" onClick={chat.stop}>
+                          <SquareIcon className="fill-current" /> Stop
+                        </Button>
+                      </div>
+                    </Panel>
+                  )}
                 </ReactFlow>
 
                 {nodes.length === 0 && (
