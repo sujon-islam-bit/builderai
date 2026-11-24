@@ -50,8 +50,8 @@ export function contentForHistory(content: Block[]): BlockParam[] {
     if (block.type === "text") return block.text.trim() !== "";
     if (boundary === -1 || i >= boundary) return true;
     if (block.type === "server_tool_use") return completedServerCalls.has(block.id);
-    return false;
-  });
+    return block.type.endsWith("_tool_result");
+  }) as BlockParam[];
 }
 
 /** Does a response carry anything besides reasoning? A turn without it can't be replayed later. */
@@ -72,6 +72,7 @@ function threadFromHistory(history: RuntimeContext["history"]): Thread {
     }
     if (m.content.trim()) thread.push({ role: m.role, content: m.content });
   }
+  // A conversation must open with a user turn; the saved window can start mid-exchange.
   while (thread[0]?.role === "assistant") thread.shift();
   return thread;
 }
