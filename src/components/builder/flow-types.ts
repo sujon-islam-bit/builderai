@@ -1,0 +1,135 @@
+import type { Edge, Node, XYPosition } from "@xyflow/react";
+import {
+  agentGraphSchema,
+  type AgentGraph,
+  type AgentNodeData,
+  type EndNodeData,
+  type GraphSettings,
+  type NodeKind,
+  type RouterNodeData,
+  type StartNodeData,
+  type ToolNodeData,
+} from "@/lib/agents/schema";
+
+/** React Flow node types, one per canvas node kind. */
+export type StartFlowNode = Node<StartNodeData, "start">;
+export type AgentFlowNode = Node<AgentNodeData, "agent">;
+export type ToolFlowNode = Node<ToolNodeData, "tool">;
+export type RouterFlowNode = Node<RouterNodeData, "router">;
+export type EndFlowNode = Node<EndNodeData, "end">;
+export type FlowNode = StartFlowNode | AgentFlowNode | ToolFlowNode | RouterFlowNode | EndFlowNode;
+export type FlowEdge = Edge;
+/** Drag-and-drop payload from the palette. */
+export const DND_MIME = "application/x-builderai-node";
+export interface PaletteItem {
+  kind: NodeKind;
+  toolId?: string;
+}
+
+export function newNodeId(kind: NodeKind) {
+  return `${kind}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+/** Database graph → React Flow state. */
+export function graphToFlow(graph: AgentGraph): { nodes: FlowNode[]; edges: FlowEdge[] } {
+  return {
+    nodes: graph.nodes.map((n) => ({ id: n.id, type: n.type, position: n.position, data: n.data })) as FlowNode[],
+    edges: graph.edges.map((e) => ({
+      id: e.id,
+      source: e.source,
+      target: e.target,
+      sourceHandle: e.sourceHandle ?? null,
+      targetHandle: e.targetHandle ?? null,
+    })),
+  };
+}
+
+/**
+ * React Flow state → database graph.
+ * Only persistent fields are kept (no selection, measured sizes, etc.), and
+ * positions are rounded so dragging a node by a sub-pixel isn't a "change".
+ */
+export function flowToGraph(nodes: FlowNode[], edges: FlowEdge[], settings: GraphSettings): AgentGraph {
+  const ids = new Set(nodes.map((n) => n.id));
+  return {
+    version: 1,
+    settings,
+    nodes: nodes.map(
+      (n) =>
+        ({
+          id: n.id,
+          type: n.type,
+          position: { x: Math.round(n.position.x), y: Math.round(n.position.y) },
+          data: n.data,
+        }) as AgentGraph["nodes"][number],
+    ),
+    edges: edges
+      .filter((e) => ids.has(e.source) && ids.has(e.target))
+      .map((e) => ({
+        id: e.id,
+        source: e.source,
+        target: e.target,
+        sourceHandle: e.sourceHandle ?? null,
+        targetHandle: e.targetHandle ?? null,
+      })),
+  };
+}
+/** Rough node footprint before React Flow has measured it (see the w-* classes in nodes/flow-nodes.tsx). */
+const NODE_SIZE: Record<NodeKind, { width: number; height: number }> = {
+  start: { width: 192, height: 64 },
+  agent: { width: 256, height: 140 },
+  tool: { width: 208, height: 96 },
+  router: { width: 224, height: 150 },
+  end: { width: 160, height: 56 },
+};
+
+/**
+ * The spot closest to `at` where a new `kind` node doesn't cover an existing
+ * node, searched on a 40px grid around `at`. Keeps new nodes from landing on
+ * top of others, e.g. in the middle of the canvas after a click-add.
+ */
+export function findFreePosition(nodes: FlowNode[], kind: NodeKind, at: XYPosition): XYPosition {
+  const size = NODE_SIZE[kind];
+  const gap = 24;
+  const boxes = nodes.map((n) => {
+    const fallback = NODE_SIZE[n.type ?? "agent"];
+    return {
+      x: n.position.x,
+      y: n.position.y,
+      width: n.measured?.width ?? fallback.width,
+      height: n.measured?.height ?? fallback.height,
+    };
+  });
+  const isFree = (x: number, y: number) =>
+    boxes.every(
+      (b) =>
+        x + size.width + gap <= b.x ||
+        b.x + b.width + gap <= x ||
+        y + size.height + gap <= b.y ||
+        b.y + b.height + gap <= y,
+    );
+  // Candidate offsets, nearest first; on a tie prefer right, then down.
+  const step = 40;
+  const radius = 15;
+  const offsets: XYPosition[] = [];
+  for (let dx = -radius; dx <= radius; dx++) {
+    for (let dy = -radius; dy <= radius; dy++) offsets.push({ x: dx * step, y: dy * step });
+  }
+  offsets.sort((a, b) => a.x ** 2 + a.y ** 2 - (b.x ** 2 + b.y ** 2) || b.x - a.x || b.y - a.y);
+
+  for (const offset of offsets) {
+    // Snap to the canvas grid (snapGrid in agent-builder.tsx).
+    const x = Math.round((at.x + offset.x) / 10) * 10;
+    const y = Math.round((at.y + offset.y) / 10) * 10;
+    if (isFree(x, y)) return { x, y };
+  }
+  return at;
+}
+
+/** Validate before sending to the server; returns a readable error. */
+export function checkGraphShape(graph: AgentGraph): string | null {
+  const result = agentGraphSchema.safeParse(graph);
+  if (result.success) return null;
+  const issue = result.error.issues[0];
+  return `${issue.path.join(".")}: ${issue.message}`;
+}
