@@ -162,7 +162,7 @@ export const AGENT_TEMPLATES: AgentTemplate[] = [
               ],
               body: "",
               timeoutMs: 15000,
-              maxResponseChars: 12000,
+              maxResponseChars: 8000,
             },
           }),
         },
