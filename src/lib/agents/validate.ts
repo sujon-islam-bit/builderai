@@ -1,0 +1,189 @@
+import { getToolCatalogEntry } from "@/lib/tools/catalog";
+import type { AgentGraph, GraphEdge, GraphNode } from "./schema";
+import { HANDLES } from "./schema";
+
+export interface GraphIssue {
+  level: "error" | "warning";
+  message: string;
+  nodeId?: string;
+}
+
+/** — Small graph helpers shared by the validator and the runtime compiler — */
+
+export function nodeById(graph: AgentGraph, id: string): GraphNode | undefined {
+  return graph.nodes.find((n) => n.id === id);
+}
+
+/** Edges leaving `nodeId` from a given handle (null/undefined handle = default "out"). */
+export function edgesFrom(graph: AgentGraph, nodeId: string, handle?: string): GraphEdge[] {
+  return graph.edges.filter((e) => {
+    if (e.source !== nodeId) return false;
+    if (handle === undefined) return true;
+    return (e.sourceHandle ?? HANDLES.out) === handle;
+  });
+}
+
+/** The tool nodes attached to an agent through its "tools" handle. */
+export function toolsForAgent(graph: AgentGraph, agentId: string) {
+  return edgesFrom(graph, agentId, HANDLES.tools)
+    .map((e) => nodeById(graph, e.target))
+    .filter((n): n is Extract<GraphNode, { type: "tool" }> => n?.type === "tool");
+}
+
+/* — Validation — */
+
+/**
+ * Checks a graph for problems before saving or running it.
+ * Errors block a run; warnings are shown in the builder but don't block.
+ */
+export function validateGraph(graph: AgentGraph): GraphIssue[] {
+  const issues: GraphIssue[] = [];
+  const ids = new Set(graph.nodes.map((n) => n.id));
+
+  const starts = graph.nodes.filter((n) => n.type === "start");
+  if (starts.length === 0) issues.push({ level: "error", message: "Add a Start node." });
+  if (starts.length > 1) {
+    for (const s of starts.slice(1)) {
+      issues.push({ level: "error", message: "Only one Start node is allowed.", nodeId: s.id });
+    }
+  }
+
+  for (const e of graph.edges) {
+    if (!ids.has(e.source) || !ids.has(e.target)) {
+      issues.push({ level: "warning", message: `Connection ${e.id} points to a missing node and will be ignored.` });
+    }
+  }
+
+  for (const node of graph.nodes) {
+    const incoming = graph.edges.filter((e) => e.target === node.id);
+
+    switch (node.type) {
+      case "start": {
+        if (incoming.length > 0) {
+          issues.push({ level: "error", message: "Nothing can connect into the Start node.", nodeId: node.id });
+        }
+        const out = edgesFrom(graph, node.id, HANDLES.out);
+        if (out.length === 0) {
+          issues.push({ level: "error", message: "Connect the Start node to the first step.", nodeId: node.id });
+        } else if (out.length > 1) {
+          issues.push({ level: "error", message: "Start can only connect to one node. Use a Router to branch.", nodeId: node.id });
+        }
+        break;
+      }
+      case "agent": {
+        const out = edgesFrom(graph, node.id, HANDLES.out);
+        if (out.length > 1) {
+          issues.push({
+            level: "error",
+            message: `"${node.data.label}" has ${out.length} next steps. Use a Router to branch.`,
+            nodeId: node.id,
+          });
+        }
+        for (const e of out) {
+          const target = nodeById(graph, e.target);
+          if (target?.type === "tool") {
+            issues.push({
+              level: "error",
+              message: `Attach tools to the bottom "tools" handle of "${node.data.label}", not its output.`,
+              nodeId: node.id,
+            });
+          }
+        }
+        const tools = toolsForAgent(graph, node.id);
+        const names = new Map<string, number>();
+        for (const t of tools) names.set(t.data.name, (names.get(t.data.name) ?? 0) + 1);
+        for (const [name, count] of names) {
+          if (count > 1) {
+            issues.push({
+              level: "error",
+              message: `"${node.data.label}" has ${count} tools named "${name}". Tool names must be unique per agent.`,
+              nodeId: node.id,
+            });
+          }
+        }
+        if (!node.data.systemPrompt.trim()) {
+          issues.push({ level: "warning", message: `"${node.data.label}" has an empty system prompt.`, nodeId: node.id });
+        }
+        break;
+      }
+      case "tool": {
+        if (!getToolCatalogEntry(node.data.toolId)) {
+          issues.push({ level: "error", message: `Unknown tool type "${node.data.toolId}".`, nodeId: node.id });
+        }
+        const attached = incoming.some((e) => (e.sourceHandle ?? HANDLES.out) === HANDLES.tools);
+        if (!attached) {
+          issues.push({
+            level: "warning",
+            message: `Tool "${node.data.label}" isn't attached to any agent.`,
+            nodeId: node.id,
+          });
+        }
+        break;
+      }
+      case "router": {
+        const routeIds = node.data.routes.map((r) => r.id);
+        if (new Set(routeIds).size !== routeIds.length) {
+          issues.push({ level: "error", message: `Router "${node.data.label}" has duplicate route ids.`, nodeId: node.id });
+        }
+        for (const handle of [...routeIds, HANDLES.defaultRoute]) {
+          const out = edgesFrom(graph, node.id, handle);
+          if (out.length > 1) {
+            issues.push({
+              level: "error",
+              message: `Router "${node.data.label}" has more than one connection on a single route.`,
+              nodeId: node.id,
+            });
+          }
+        }
+        // The Default route counts too: the router falls back to it when nothing else fits.
+        const unconnected = [
+          ...node.data.routes.filter((r) => edgesFrom(graph, node.id, r.id).length === 0).map((r) => r.label),
+          ...(edgesFrom(graph, node.id, HANDLES.defaultRoute).length === 0 ? ["Default"] : []),
+        ];
+        if (unconnected.length > 0) {
+          issues.push({
+            level: "warning",
+            message: `Route${unconnected.length > 1 ? "s" : ""} ${unconnected.map((label) => `"${label}"`).join(", ")} on "${node.data.label}" ${unconnected.length > 1 ? "aren't" : "isn't"} connected and will end the run without a reply.`,
+            nodeId: node.id,
+          });
+        }
+        if (node.data.mode === "keyword" && node.data.routes.every((r) => r.keywords.length === 0)) {
+          issues.push({
+            level: "warning",
+            message: `Keyword router "${node.data.label}" has no keywords; every message takes the default route.`,
+            nodeId: node.id,
+          });
+        }
+        break;
+      }
+      case "end":
+        break;
+    }
+  }
+
+  // Reachability: warn about flow nodes the Start node can never reach.
+  if (starts.length === 1) {
+    const reachable = new Set<string>([starts[0].id]);
+    const queue = [starts[0].id];
+    while (queue.length) {
+      const current = queue.shift()!;
+      for (const e of graph.edges) {
+        if (e.source === current && !reachable.has(e.target)) {
+          reachable.add(e.target);
+          queue.push(e.target);
+        }
+      }
+    }
+    for (const node of graph.nodes) {
+      if ((node.type === "agent" || node.type === "router") && !reachable.has(node.id)) {
+        issues.push({ level: "warning", message: `"${node.data.label}" can't be reached from Start.`, nodeId: node.id });
+      }
+    }
+  }
+
+  if (!graph.nodes.some((n) => n.type === "agent")) {
+    issues.push({ level: "error", message: "Add at least one Agent node." });
+  }
+
+  return issues;
+}
