@@ -165,11 +165,13 @@ async function takeBackPackCredits(purchase: PackPurchase, keep: number) {
       where: { id: purchase.id, credits: purchase.credits, refunded: false },
       data: { credits: target, refunded: target === 0 },
     });
-    if (claimed.count === 0) throw new Error("The pack changed while this ran; Stripe will retry.");
+    if (claimed.count === 0) throw new Error(`Credit purchase ${purchase.id} changed while taking credits back.`);
     await tx.user.update({
       where: { id: purchase.userId },
       data: { bonusCredits: { decrement: purchase.credits - target } },
     });
+    // Credits already spent cannot be taken back, so the balance stops at zero.
+    await tx.user.updateMany({ where: { id: purchase.userId, bonusCredits: { lt: 0 } }, data: { bonusCredits: 0 } });
   });
 }
 
@@ -190,13 +192,12 @@ export async function applyChargeRefund(stripe: Stripe, charge: Stripe.Charge) {
   if (purchase) {
     // Work from the pack's original size: the row only remembers what is left.
     const session = await stripe.checkout.sessions.retrieve(purchase.sessionId);
-    const original = creditPack(session.metadata?.pack ?? "");
-    const keep = original ? creditsAfterRefunds(original.credits, charge) : 0;
-    await takeBackPackCredits(purchase, keep);
-  } else {
-    const customerId = idOf(charge.customer);
-    if (customerId) await syncCustomerPlan(stripe, customerId);
+    const original = creditPack(session.metadata?.pack ?? "")?.credits ?? purchase.credits;
+    await takeBackPackCredits(purchase, creditsAfterRefunds(original, charge));
+    return;
   }
+  const customerId = idOf(charge.customer);
+  if (customerId) await syncCustomerPlan(stripe, customerId);
 }
 /**
  * charge.dispute.created and radar.early_fraud_warning.created. Neither object carries the customer,

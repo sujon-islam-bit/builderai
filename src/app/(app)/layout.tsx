@@ -1,16 +1,32 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { AppSidebar } from "@/components/app-sidebar";
+import { BillingHydrate } from "@/components/billing-hydrate";
+import { CreditsMenu } from "@/components/credits-menu";
 import { Logo } from "@/components/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Skeleton } from "@/components/ui/skeleton";
 import { UserMenu } from "@/components/user-menu";
+import { assistantCredits } from "@/lib/billing";
+import { prisma } from "@/lib/prisma";
 import { getCurrentUser, requireUser } from "@/lib/session";
 
 /** Reads the session, so it streams in behind a Suspense boundary (Cache Components). */
 async function CurrentUserMenu() {
   const user = await requireUser();
-  return <UserMenu user={user} plan="free" />;
+  const row = await prisma.user.findUnique({ where: { id: user.id }, select: { plan: true } });
+  return <UserMenu user={user} plan={row?.plan === "pro" ? "pro" : "free"} />;
+}
+
+async function CreditBalance() {
+  const user = await requireUser();
+  const credits = await assistantCredits(user.id);
+  return (
+    <>
+      <BillingHydrate userId={user.id} plan={credits.plan} />
+      <CreditsMenu plan={credits.plan} remaining={credits.remaining} total={credits.total} bonus={credits.bonus} />
+    </>
+  );
 }
 
 function Shell({ children }: { children: React.ReactNode }) {
@@ -19,6 +35,9 @@ function Shell({ children }: { children: React.ReactNode }) {
       <header className="sticky top-0 z-20 flex h-14 w-full items-center gap-3 border-b bg-background/80 px-4 backdrop-blur dark:bg-background dark:backdrop-blur-none">
         <Logo href="/assistant" compactOnMobile />
         <div className="ml-auto flex items-center gap-1.5">
+          <Suspense fallback={<Skeleton className="size-8 rounded-full" />}>
+            <CreditBalance />
+          </Suspense>
           <ThemeToggle />
           <Suspense fallback={<Skeleton className="size-8 rounded-full" />}>
             <CurrentUserMenu />

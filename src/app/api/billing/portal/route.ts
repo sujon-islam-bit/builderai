@@ -22,7 +22,8 @@ export async function POST(request: Request) {
     });
     return NextResponse.json({ url: session.url });
   } catch (error) {
-    console.error(error);
-    return NextResponse.json({ error: "Could not open the billing portal. Try again in a moment." }, { status: 500 });
+    // For example: the customer portal has not been saved in this Stripe mode yet.
+    console.error("[billing] portal failed", error);
+    return NextResponse.json({ error: "Stripe could not open billing. Try again in a moment." }, { status: 502 });
   }
 }

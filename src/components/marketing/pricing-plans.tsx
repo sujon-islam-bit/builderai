@@ -140,25 +140,27 @@ export function PricingPlans({
           Payment received. <Link href="/sign-in?next=/pricing" className="font-medium text-brand">Sign in</Link> to move this payment to your account.
         </p>
       )}
-      {notice && (
-        <div className="flex justify-center">
-          <button
-            type="button"
-            aria-pressed={yearly}
-            onClick={() => setInterval(yearly ? "month" : "year")}
-            className="inline-flex items-center gap-2 rounded-full border bg-background px-3 py-1 text-[11px] tracking-[0.16em] text-muted-foreground uppercase"
-          >
-            Annual discount
-            <span className={cn("rounded-md px-1.5 py-0.5 tracking-normal", yearly ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300" : "bg-muted")}>
-              {YEARLY_DISCOUNT}%
-            </span>
-          </button>
-        </div>
-      )}
+      {notice && <p className="mx-auto mb-8 max-w-xl rounded-2xl bg-muted px-4 py-3 text-center text-sm">{notice}</p>}
+
+      <div className="flex justify-center">
+        <button
+          type="button"
+          aria-pressed={yearly}
+          onClick={() => setInterval(yearly ? "month" : "year")}
+          className="inline-flex items-center gap-2 rounded-full border bg-background px-3 py-1 text-[11px] tracking-[0.16em] text-muted-foreground uppercase"
+        >
+          Annual discount
+          <span className={cn("rounded-md px-1.5 py-0.5 tracking-normal", yearly ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300" : "bg-muted")}>
+            {YEARLY_DISCOUNT}%
+          </span>
+        </button>
+      </div>
 
       <h1 className="mt-6 text-center text-4xl font-medium tracking-tight sm:text-5xl">{pro ? "You're on Pro" : "Choose a plan"}</h1>
       <p className="mx-auto mt-3 max-w-md text-center text-muted-foreground">
-        {notice ?? `Free includes ${FREE_AGENT_LIMIT} agents. Pro removes the cap. Checkout runs on Stripe.`}
+        {pro
+          ? "This account is enrolled on Pro. Unlimited agents. Manage billing from the dashboard."
+          : `Free includes ${FREE_AGENT_LIMIT} agents. Pro removes the cap. Checkout runs on Stripe.`}
       </p>
       <div className="mt-8 flex justify-center">
         <div className="inline-flex rounded-full border bg-background p-1 text-sm">
@@ -194,7 +196,7 @@ export function PricingPlans({
         <PlanCard
           name="Pro"
           price={price.label}
-          detail={yearly ? PRO_PRICES.year.billed : "Unlimited agents. Cancel any time in Stripe."}
+          detail={"billed" in price ? price.billed : "Unlimited agents. Cancel any time in Stripe."}
           features={FEATURES.pro}
           featured
           action={

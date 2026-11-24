@@ -83,11 +83,13 @@ export async function POST(request: Request) {
       cancel_url: `${origin}/pricing?checkout=cancel`,
       client_reference_id: user.id,
       metadata: { userId: user.id },
+      subscription_data: { metadata: { userId: user.id } },
     });
     if (!session.url) return NextResponse.json({ error: "Stripe did not return a checkout URL." }, { status: 502 });
     return NextResponse.json({ url: session.url });
   } catch (error) {
-    console.error(error);
-    return NextResponse.json({ error: "Could not open checkout. Try again in a moment." }, { status: 500 });
+    // Bad keys, a wrong price id, Stripe being down: keep the details in the server log.
+    console.error("[billing] checkout failed", error);
+    return NextResponse.json({ error: "Stripe could not start checkout. Try again in a moment." }, { status: 502 });
   }
 }

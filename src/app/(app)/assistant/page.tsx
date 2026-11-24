@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { AssistantScreen } from "@/components/assistant/assistant-screen";
 import { listAgentChoices } from "@/lib/agents/data";
+import { confirmCreditPurchase } from "@/lib/billing";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
 
@@ -10,12 +11,13 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-type AssistantSearchParams = Promise<{ c?: string; agent?: string }>;
+type AssistantSearchParams = Promise<{ c?: string; agent?: string; credits?: string; session_id?: string }>;
 
 /** Session and the agent rows are request data, so they stream behind Suspense. */
 async function Assistant({ searchParams }: { searchParams: AssistantSearchParams }) {
-  const { c, agent: agentParam } = await searchParams;
+  const { c, agent: agentParam, credits, session_id: sessionId } = await searchParams;
   const user = await requireUser();
+  const creditsAdded = credits === "success" && sessionId ? await confirmCreditPurchase(user.id, sessionId).catch(() => false) : false;
   const [conversation, agents] = await Promise.all([
     c ? prisma.conversation.findFirst({ where: { id: c, userId: user.id }, select: { id: true, agentId: true, title: true } }) : null,
     listAgentChoices(user.id),
@@ -37,6 +39,7 @@ async function Assistant({ searchParams }: { searchParams: AssistantSearchParams
       agents={agents.map(({ id, name }) => ({ id, name }))}
       conversationId={openConversation?.id ?? null}
       conversationTitle={openConversation?.title ?? null}
+      creditsAdded={creditsAdded}
     />
   );
 }

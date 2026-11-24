@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import type { RunEvent } from "@/lib/runtime/events";
 import { runAgentGraph } from "@/lib/runtime/run";
 import { applyRunEvent, EMPTY_REPLY_CONTENT, emptyTranscript, FAILED_RUN_CONTENT } from "@/lib/runtime/transcript";
+import { chargeCredit, refundCredit, reserveCredit, type CreditReservation } from "@/lib/billing";
 import { getCurrentUser } from "@/lib/session";
 
 /** Hard ceiling for a single run, on top of the graph's recursion limit. */
@@ -58,10 +59,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   // Reserve the slot before any other await. Every early return below releases it
   // (see `finally`); once the stream starts, the stream releases it when the run ends.
+  // The same goes for the credit taken further down.
   if (!reserveRunSlot(user.id)) {
     return jsonError(429, "Too many runs in progress. Wait for one to finish and try again.");
   }
   let handedToStream = false;
+  let credit: CreditReservation | null = null;
 
   try {
     const { id } = await params;
@@ -73,6 +76,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
     const graph = body.data.graph ?? parseAgentGraph(agent.graph);
     if (!graph) return jsonError(422, "This agent's saved graph is invalid. Open it in the builder and save again.");
+
+    // Take one credit before anything is written. It is given back if Claude never answers.
+    const reserved = await reserveCredit(user.id);
+    if (!reserved.ok) return jsonError(402, reserved.error);
+    credit = reserved.reservation;
+    const runCredit = credit;
 
     // Find or create the conversation, then load its recent text history.
     let conversation = body.data.conversationId
@@ -99,11 +108,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const encoder = new TextEncoder();
     const userId = user.id;
 
-    // From here on the stream owns the slot (its `start` runs immediately and always releases it).
+    // From here on the stream owns the slot and the credit (its `start` runs immediately
+    // and always settles both).
     handedToStream = true;
     const stream = new ReadableStream<Uint8Array>({
       async start(controller) {
         let closed = false;
+        let creditSettled = false;
         const write = (chunk: string) => {
           if (closed) return;
           try {
@@ -155,7 +166,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
               trace: transcript as unknown as Prisma.InputJsonValue,
             },
           });
-          await prisma.conversation.update({ where: { id: conversationId }, data: { updatedAt: new Date() } });
+          // A run that failed before Claude answered is free: its credit goes back.
+          const charged = content !== FAILED_RUN_CONTENT;
+          await Promise.all([
+            prisma.conversation.update({ where: { id: conversationId }, data: { updatedAt: new Date() } }),
+            charged ? chargeCredit(runCredit, conversationId) : refundCredit(runCredit),
+          ]);
+          creditSettled = true;
           send({ type: "done", output: content, conversationId, messageId: saved.id });
         } catch (error) {
           console.error("[run] unexpected error", error);
@@ -163,6 +180,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           send({ type: "error", message });
         } finally {
           clearInterval(heartbeat);
+          // The reply never got saved (unexpected error): don't charge for it.
+          if (!creditSettled) await refundCredit(runCredit).catch((error) => console.error("[run] credit refund failed", error));
           releaseRunSlot(userId);
           closed = true;
           try {
@@ -184,6 +203,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   } finally {
     if (!handedToStream) {
       releaseRunSlot(user.id);
+      // Something failed after the credit was taken but before the run started.
+      if (credit) await refundCredit(credit).catch((error) => console.error("[run] credit refund failed", error));
     }
   }
 }

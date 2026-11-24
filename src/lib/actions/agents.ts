@@ -7,6 +7,7 @@ import { createDefaultGraph } from "@/lib/agents/defaults";
 import { agentGraphSchema } from "@/lib/agents/schema";
 import { getTemplate } from "@/lib/agents/templates";
 import { prisma } from "@/lib/prisma";
+import { agentLimitError } from "@/lib/billing";
 import { requireUser } from "@/lib/session";
 
 /**
@@ -29,6 +30,8 @@ function firstError(error: z.ZodError) {
 
 export async function createAgent(input: { name: string; description?: string }): Promise<ActionResult<{ id: string }>> {
   const user = await requireUser();
+  const limit = await agentLimitError(user.id);
+  if (limit) return { ok: false, error: limit };
   const parsed = agentMetaSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
 
@@ -41,6 +44,8 @@ export async function createAgent(input: { name: string; description?: string })
 
 export async function createAgentFromTemplate(templateId: string): Promise<ActionResult<{ id: string }>> {
   const user = await requireUser();
+  const limit = await agentLimitError(user.id);
+  if (limit) return { ok: false, error: limit };
   const template = getTemplate(templateId);
   if (!template) return { ok: false, error: "Template not found" };
 
@@ -74,6 +79,8 @@ export async function updateAgentMeta(
 
 export async function duplicateAgent(agentId: string): Promise<ActionResult<{ id: string }>> {
   const user = await requireUser();
+  const limit = await agentLimitError(user.id);
+  if (limit) return { ok: false, error: limit };
   const source = await getAgentForUser(user.id, agentId);
   if (!source) return { ok: false, error: "Agent not found" };
 
