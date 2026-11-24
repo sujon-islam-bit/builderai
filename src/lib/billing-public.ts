@@ -2,7 +2,7 @@
 export const FREE_AGENT_LIMIT = 3;
 
 /** Monthly assistant replies included with each plan. One reply spends one credit. */
-export const CREDIT_ALLOWANCE = { free: 100, pro: 2000 } as const;
+export const CREDIT_ALLOWANCE = { free: 50, pro: 2000 } as const;
 
 /** One-time packs for Pro. Charged with Checkout `price_data`, not a subscription price. */
 export const CREDIT_PACKS = [
