@@ -1,0 +1,55 @@
+import "server-only";
+
+import type Anthropic from "@anthropic-ai/sdk";
+import { Annotation } from "@langchain/langgraph";
+
+type Thread = Anthropic.Beta.BetaMessageParam[];
+
+/** Shallow-merge reducer for `Record<nodeId, value>` channels. */
+function merge<T>(left: Record<string, T>, right: Record<string, T>): Record<string, T> {
+  return { ...left, ...right };
+}
+
+/**
+ * The LangGraph state shared by every node during one run.
+ *
+ * Each channel has a reducer that decides how a node's partial update is
+ * merged in. Most channels are keyed by canvas node id, so several agents
+ * can live in the same graph without stepping on each other.
+ */
+export const RunState = Annotation.Root({
+  /** The user's message for this turn */
+  input: Annotation<string>(),
+
+  /** Claude message thread per agent node (history + this run's turns) */
+  threads: Annotation<Record<string, Thread>>({ reducer: merge, default: () => ({}) }),
+
+  /** Set by a tools node: "the agent should continue from the tool results" */
+  awaitingModel: Annotation<Record<string, boolean>>({ reducer: merge, default: () => ({}) }),
+
+  /** Set by an agent node: "my last response requested client tools" */
+  pendingToolUse: Annotation<Record<string, boolean>>({ reducer: merge, default: () => ({}) }),
+
+  /** Tool calls made per agent this run (summed) */
+  toolCalls: Annotation<Record<string, number>>({
+    reducer: (left, right) => {
+      const next = { ...left };
+      for (const [key, value] of Object.entries(right)) next[key] = (next[key] ?? 0) + value;
+      return next;
+    },
+    default: () => ({}),
+  }),
+
+  /** Route handle chosen by each router node */
+  routeChoice: Annotation<Record<string, string>>({ reducer: merge, default: () => ({}) }),
+
+  /** Final text produced by each agent */
+  outputs: Annotation<Record<string, string>>({ reducer: merge, default: () => ({}) }),
+
+  /** The most recent agent's final text (what the next step and the user see) */
+  lastOutput: Annotation<string>({ reducer: (_, next) => next, default: () => "" }),
+  lastAgentId: Annotation<string | null>({ reducer: (_, next) => next, default: () => null })
+});
+
+export type RunStateType = typeof RunState.State;
+export type RunStateUpdate = typeof RunState.Update;

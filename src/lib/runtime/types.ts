@@ -1,0 +1,23 @@
+import "server-only";
+
+import type Anthropic from "@anthropic-ai/sdk";
+import type { ResolvedTool } from "@/lib/tools/server";
+import type { MemoryStore } from "./memory";
+
+/** Everything the compiled graph's nodes need at run time. */
+export interface RuntimeContext {
+  anthropic: Anthropic;
+  signal: AbortSignal;
+  conversationId: string;
+  memory: MemoryStore;
+  /** Text-only conversation history from the database (memory fallback) */
+  history: { role: "user" | "assistant"; content: string }[];
+  /** agent node id -> label, for multi-agent hand-off messages */
+  agentLabels: Record<string, string>;
+}
+
+/** A canvas tool node resolved into something Claude can call. */
+export interface AttachedTool {
+  nodeId: string;
+  tool: ResolvedTool;
+}
