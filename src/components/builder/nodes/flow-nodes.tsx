@@ -17,7 +17,7 @@ export const StartNode = memo(function StartNode({ id, data, selected }: NodePro
   return (
     <BaseNode id={id} kind="start" icon={PlayIcon} title={data.label} selected={selected} className="w-48">
       {data.welcomeMessage && (
-        <p className="line-clamp-2 border-t px-3 py-2 text-xs text-muted-foreground">"{data.welcomeMessage}"</p>
+        <p className="line-clamp-2 border-t px-3 py-2 text-xs text-muted-foreground">&quot;{data.welcomeMessage}&quot;</p>
       )}
       <Handle type="source" position={Position.Right} id={HANDLES.out} />
     </BaseNode>

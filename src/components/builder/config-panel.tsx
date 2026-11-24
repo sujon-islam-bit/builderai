@@ -1,0 +1,120 @@
+"use client";
+
+import { Trash2Icon, XIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import type { GraphSettings } from "@/lib/agents/schema";
+import { HANDLES } from "@/lib/agents/schema";
+import type { GraphIssue } from "@/lib/agents/validate";
+import { AgentConfig } from "./config/agent-config";
+import { GraphSettingsPanel } from "./config/graph-settings";
+import { RouterConfig } from "./config/router-config";
+import { EndConfig, StartConfig } from "./config/simple-configs";
+import { ToolConfig } from "./config/tool-config";
+import type { FlowEdge, FlowNode, ToolFlowNode } from "./flow-types";
+import { NODE_ACCENTS } from "./nodes/base-node";
+
+interface ConfigPanelProps {
+  selected: FlowNode | null;
+  nodes: FlowNode[];
+  edges: FlowEdge[];
+  issues: GraphIssue[];
+  settings: GraphSettings;
+  agentName: string;
+  agentDescription: string;
+  onUpdateData: (nodeId: string, patch: Record<string, unknown>) => void;
+  onDeleteNode: (nodeId: string) => void;
+  onRemoveEdges: (predicate: (edge: FlowEdge) => boolean) => void;
+  onSelectNode: (nodeId: string | null) => void;
+  onSettingsChange: (settings: GraphSettings) => void;
+  onRename: () => void;
+}
+
+/** Right-hand "Configure" tab: settings for the selected node, or the whole agent when nothing is selected. */
+export function ConfigPanel(props: ConfigPanelProps) {
+  const { selected, nodes, edges, issues, onUpdateData, onSelectNode } = props;
+
+  if (!selected) {
+    return (
+      <GraphSettingsPanel
+        name={props.agentName}
+        description={props.agentDescription}
+        settings={props.settings}
+        issues={issues}
+        onSettingsChange={props.onSettingsChange}
+        onRename={props.onRename}
+        onSelectNode={(id) => onSelectNode(id)}
+      />
+    );
+  }
+
+  const update = (patch: Record<string, unknown>) => onUpdateData(selected.id, patch);
+  const nodeIssues = issues.filter((i) => i.nodeId === selected.id);
+
+  let body: React.ReactNode;
+  switch (selected.type) {
+    case "agent": {
+      const attachedTools = edges
+        .filter((e) => e.source === selected.id && e.sourceHandle === HANDLES.tools)
+        .map((e) => nodes.find((n) => n.id === e.target))
+        .filter((n): n is ToolFlowNode => n?.type === "tool")
+        .map((n) => ({ id: n.id, data: n.data }));
+      body = <AgentConfig data={selected.data} attachedTools={attachedTools} onChange={update} onSelectNode={onSelectNode} />;
+      break;
+    }
+    case "tool":
+      body = <ToolConfig data={selected.data} onChange={update} />;
+      break;
+    case "router":
+      body = (
+        <RouterConfig
+          data={selected.data}
+          onChange={update}
+          onRouteRemoved={(routeId) =>
+            props.onRemoveEdges((e) => e.source === selected.id && e.sourceHandle === routeId)
+          }
+        />
+      );
+      break;
+    case "start":
+      body = <StartConfig data={selected.data} onChange={update} />;
+      break;
+    case "end":
+      body = <EndConfig data={selected.data} onChange={update} />;
+      break;
+  }
+
+  const accent = NODE_ACCENTS[selected.type];
+
+  return (
+    <div className="grid gap-6">
+      <div className="flex items-center gap-2">
+        <span className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${accent.tile}`}>{accent.label}</span>
+        <code className="truncate font-mono text-[11px] text-muted-foreground">{selected.id}</code>
+        <div className="ml-auto flex gap-0.5">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => props.onDeleteNode(selected.id)}
+            aria-label="Delete node"
+            className="text-muted-foreground hover:text-destructive"
+          >
+            <Trash2Icon />
+          </Button>
+          <Button variant="ghost" size="icon-sm" onClick={() => onSelectNode(null)} aria-label="Close panel" className="text-muted-foreground">
+            <XIcon />
+          </Button>
+        </div>
+      </div>
+      {nodeIssues.length > 0 && (
+        <ul className="grid gap-1 rounded-lg border border-amber-500/30 bg-amber-500/5 p-2.5 text-xs">
+          {nodeIssues.map((issue, i) => (
+            <li key={i} className={issue.level === "error" ? "text-destructive" : "text-amber-700 dark:text-amber-400"}>
+              {issue.message}
+            </li>
+          ))}
+        </ul>
+      )}
+      {body}
+    </div>
+  );
+}
