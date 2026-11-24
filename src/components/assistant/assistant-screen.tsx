@@ -159,8 +159,8 @@ function Ready({
 
   useEffect(() => {
     const focus = () => inputRef.current?.focus();
-    window.addEventListener("assistant:focus", focus);
-    return () => window.removeEventListener("assistant:focus", focus);
+    window.addEventListener("assistant-focus", focus);
+    return () => window.removeEventListener("assistant-focus", focus);
   }, []);
 
   function submit(text = draft) {
