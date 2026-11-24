@@ -83,7 +83,7 @@ async function routeWithClaude(spec: RouterNodeSpec, text: string, emit: (event:
     outputTokens: usage.output_tokens,
   });
 
-  const textBlock = response.content.find((b): b is Anthropic.Beta.BetaTextBlock => b.type == "text");
+  const textBlock = response.content.find((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text");
   const parsed = z
     .object({ route: z.string(), reason: z.string().optional() })
     .safeParse(textBlock ? safeJson(textBlock.text) : null);

@@ -19,7 +19,7 @@ export interface ToolsNodeSpec {
 
 function serialize(output: unknown): string {
   const text = typeof output === "string" ? output : JSON.stringify(output, null, 1);
-  return text.length > MAX_RESULT_CHARS ? `${text.slice(0, MAX_RESULT_CHARS)}\n…[truncated]` : text;
+  return text.length > MAX_RESULT_CHARS ? `${text.slice(0, MAX_RESULT_CHARS)}\n...[truncated]` : text;
 }
 
 async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
