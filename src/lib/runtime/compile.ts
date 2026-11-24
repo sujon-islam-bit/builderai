@@ -1,0 +1,125 @@
+import "server-only";
+
+import { END, START, StateGraph } from "@langchain/langgraph";
+import type { AgentGraph } from "@/lib/agents/schema";
+import { HANDLES } from "@/lib/agents/schema";
+import { edgesFrom, nodeById, toolsForAgent } from "@/lib/agents/validate";
+import { resolveTool } from "@/lib/tools/server";
+import { createAgentNode } from "./nodes/agent-node";
+import { createEndNode, createRouterNode } from "./nodes/router-node";
+import { createToolsNode } from "./nodes/tools-node";
+import { RunState, type RunStateType } from "./state";
+import type { AttachedTool, RuntimeContext } from "./types";
+
+/**
+ * Canvas -> LangGraph compiler.
+ *
+ * Mapping:
+ * Start node        -> edge from LangGraph's START
+ * Agent node        -> "agent__<id>" node (one streamed Claude turn)
+ *   + its tools     -> "tools__<id>" node, with a conditional edge
+ *   agent -> tools (Claude asked for a tool) | next step,
+ *   and tools -> agent (loop until Claude answers)
+ * Router node       -> "router__<id>" node + conditional edge on the chosen route
+ * End node          -> "end__<id>" node -> LangGraph END
+ *   (no outgoing edge -> END)
+ *
+ * The graph is compiled fresh on every run, so edits on the canvas apply immediately.
+ */
+export function compileAgentGraph(graph: AgentGraph, ctx: RuntimeContext) {
+  // LangGraph node names are prefixed so a canvas id can never collide with a state key.
+  const agentKey = (id: string) => `agent__${id}`;
+  const toolsKey = (id: string) => `tools__${id}`;
+  const keyFor = (id: string): string => {
+    const node = nodeById(graph, id);
+    if (!node) return END;
+    switch (node.type) {
+      case "agent":
+        return agentKey(id);
+      case "router":
+        return `router__${id}`;
+      case "end":
+        return `end__${id}`;
+      default:
+        return END; // tools and start are never flow targets (validation enforces this)
+    }
+  };
+
+  /** Where does the flow go from `nodeId` through `handle`? */
+  const targetOf = (nodeId: string, handle: string) => {
+    const e = edgesFrom(graph, nodeId, handle)[0];
+    return e ? keyFor(e.target) : END;
+  };
+
+  const start = graph.nodes.find((n) => n.type === "start");
+  if (!start) throw new Error("The graph has no Start node.");
+
+  // Only compile flow nodes reachable from Start: LangGraph rejects unreachable nodes.
+  const reachable = new Set<string>();
+  const queue = [start.id];
+  while (queue.length) {
+    const id = queue.shift()!;
+    for (const e of graph.edges) {
+      if (e.source === id && !reachable.has(e.target)) {
+        reachable.add(e.target);
+        queue.push(e.target);
+      }
+    }
+  }
+
+  // 'string' node names: our graph is built dynamically from user data.
+  const builder = new StateGraph<typeof RunState.spec, RunStateType, typeof RunState.Update, string>(RunState);
+
+  for (const node of graph.nodes) {
+    if (!reachable.has(node.id)) continue;
+
+    if (node.type === "agent") {
+      const tools: AttachedTool[] = toolsForAgent(graph, node.id).map((t) => ({
+        nodeId: t.id,
+        tool: resolveTool(t.data, { model: node.data.model }),
+      }));
+      const next = targetOf(node.id, HANDLES.out);
+      builder.addNode(agentKey(node.id), createAgentNode({ nodeId: node.id, data: node.data, tools, ctx }));
+
+      if (tools.some((t) => t.tool.kind === "client")) {
+        builder.addNode(
+          toolsKey(node.id),
+          createToolsNode({ agentNodeId: node.id, maxToolCalls: node.data.maxToolCalls, tools, ctx }),
+        );
+        builder.addConditionalEdges(
+          agentKey(node.id),
+          (state: RunStateType) => (state.pendingToolUse[node.id] ? "tools" : "next"),
+          { tools: toolsKey(node.id), next },
+        );
+        builder.addEdge(toolsKey(node.id), agentKey(node.id));
+      } else {
+        builder.addEdge(agentKey(node.id), next);
+      }
+    }
+
+    if (node.type === "router") {
+      const routeIds = [...node.data.routes.map((r) => r.id), HANDLES.defaultRoute];
+      const pathMap = Object.fromEntries(routeIds.map((routeId) => [routeId, targetOf(node.id, routeId)]));
+      // Routes that finish the run right away, so the router can tell the user why no reply follows.
+      const endings = new Map<string, "unconnected" | "end">();
+      for (const routeId of routeIds) {
+        if (pathMap[routeId] === END) endings.set(routeId, "unconnected");
+        else if (pathMap[routeId].startsWith("end__")) endings.set(routeId, "end");
+      }
+      builder.addNode(`router__${node.id}`, createRouterNode({ nodeId: node.id, data: node.data, ctx, endings }));
+      builder.addConditionalEdges(
+        `router__${node.id}`,
+        (state: RunStateType) => state.routeChoice[node.id] ?? HANDLES.defaultRoute,
+        pathMap,
+      );
+    }
+
+    if (node.type === "end") {
+      builder.addNode(`end__${node.id}`, createEndNode(node.id, node.data.label));
+      builder.addEdge(`end__${node.id}`, END);
+    }
+  }
+
+  builder.addEdge(START, targetOf(start.id, HANDLES.out));
+  return builder.compile();
+}
