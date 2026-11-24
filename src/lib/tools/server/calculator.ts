@@ -120,11 +120,11 @@ function checkExpression(root: MathNode) {
       return;
     }
     if (math.isSymbolNode(node)) {
-      // Constants (pi, e) and units (km, deg) are fine. A function name may only be called,
-      // never passed as a value, e.g. as the compare callback of sort().
+      // Constants (pi, e) and units (km, deg) are fine. A function name may only be called, never
+      // passed as a value, e.g. as the compare callback of sort().
       const isCallee = path === "fn" && parent !== null && math.isFunctionNode(parent);
       if (!isCallee && typeof (math as unknown as Record<string, unknown>)[node.name] === "function") {
-        throw new ToolInputError(`The function "${node.name}" must be called, not used as a value.`);
+        throw new ToolInputError(`${node.name} is a function: call it with arguments, e.g. ${node.name}(2).`);
       }
       return;
     }
