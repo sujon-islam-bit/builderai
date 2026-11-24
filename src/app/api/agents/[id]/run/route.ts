@@ -7,6 +7,7 @@ import type { RunEvent } from "@/lib/runtime/events";
 import { runAgentGraph } from "@/lib/runtime/run";
 import { applyRunEvent, EMPTY_REPLY_CONTENT, emptyTranscript, FAILED_RUN_CONTENT } from "@/lib/runtime/transcript";
 import { chargeCredit, refundCredit, reserveCredit, type CreditReservation } from "@/lib/billing";
+import { createRunRecorder } from "@/lib/runs/steps";
 import { getCurrentUser } from "@/lib/session";
 
 /** Hard ceiling for a single run, on top of the graph's recursion limit. */
@@ -41,6 +42,8 @@ const runRequestSchema = z.object({
   /** The builder sends its current (possibly unsaved) canvas so you can test edits
   immediately. */
   graph: agentGraphSchema.optional(),
+  /** Where the run was started, recorded on the run for Executions and Insights. */
+  source: z.enum(["builder", "assistant"]).optional(),
 });
 
 function jsonError(status: number, error: string) {
@@ -98,10 +101,26 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     });
     const history = previous.reverse().map((m) => ({ role: m.role, content: m.content }));
 
-    // Save the user's message.
-    await prisma.message.create({
-      data: { conversationId: conversation.id, role: "user", content: body.data.message },
-    });
+    // Save the user's message and open the run record (Executions) side by side.
+    const [, runRow] = await Promise.all([
+      prisma.message.create({
+        data: { conversationId: conversation.id, role: "user", content: body.data.message },
+      }),
+      prisma.run.create({
+        data: {
+          userId: user.id,
+          agentId: agent.id,
+          agentName: agent.name,
+          conversationId: conversation.id,
+          trigger: body.data.source ?? "assistant",
+          status: "running",
+          input: body.data.message,
+          steps: [],
+        },
+        select: { id: true, startedAt: true },
+      }),
+    ]);
+    const runId = runRow.id;
 
     const conversationId = conversation.id;
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(RUN_TIMEOUT_MS)]);
@@ -128,9 +147,30 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         const heartbeat = setInterval(() => write(": ping\n\n"), HEARTBEAT_MS);
 
         let transcript = emptyTranscript();
+        // The same events also build the run's step-by-step record for Executions.
+        const startedAtMs = Date.now();
+        const recorder = createRunRecorder(startedAtMs);
         const record = (event: RunEvent) => {
           transcript = applyRunEvent(transcript, event);
+          recorder.add(event);
           send(event);
+        };
+
+        let runFinished = false;
+        const finishRun = async (data: Omit<Prisma.RunUpdateInput, "steps" | "inputTokens" | "outputTokens" | "finishedAt" | "durationMs">) => {
+          const summary = recorder.finish();
+          await prisma.run.update({
+            where: { id: runId },
+            data: {
+              ...data,
+              steps: summary.steps as unknown as Prisma.InputJsonValue,
+              inputTokens: summary.inputTokens,
+              outputTokens: summary.outputTokens,
+              finishedAt: new Date(),
+              durationMs: Date.now() - startedAtMs,
+            },
+          });
+          runFinished = true;
         };
 
         try {
@@ -168,9 +208,16 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           });
           // A run that failed before Claude answered is free: its credit goes back.
           const charged = content !== FAILED_RUN_CONTENT;
+          const summary = recorder.finish();
           await Promise.all([
             prisma.conversation.update({ where: { id: conversationId }, data: { updatedAt: new Date() } }),
             charged ? chargeCredit(runCredit, conversationId) : refundCredit(runCredit),
+            finishRun({
+              status: result.ok ? "success" : result.stopped || summary.stopped ? "stopped" : "error",
+              output: charged ? content : "",
+              error: result.ok || result.stopped ? null : (summary.error ?? "The run failed."),
+              creditsUsed: charged ? 1 : 0,
+            }),
           ]);
           creditSettled = true;
           send({ type: "done", output: content, conversationId, messageId: saved.id });
@@ -178,10 +225,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           console.error("[run] unexpected error", error);
           const message = error instanceof Error ? error.message : "Unexpected server error";
           send({ type: "error", message });
+          if (!runFinished) await finishRun({ status: "error", error: message }).catch(() => undefined);
         } finally {
           clearInterval(heartbeat);
           // The reply never got saved (unexpected error): don't charge for it.
           if (!creditSettled) await refundCredit(runCredit).catch((error) => console.error("[run] credit refund failed", error));
+          if (!runFinished) {
+            await finishRun({ status: "error", error: "The run ended unexpectedly." }).catch((error) => console.error("[run] could not save the run record", error));
+          }
           releaseRunSlot(userId);
           closed = true;
           try {

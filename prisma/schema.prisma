@@ -37,6 +37,7 @@ model User {
   conversations Conversation[]
   creditPurchases CreditPurchase[]
   creditUsage     CreditUsage[]
+  runs            Run[]
 
   @@map("user")
 }
@@ -104,6 +105,7 @@ model Agent {
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
   conversations Conversation[]
+  runs          Run[]
 
   @@index([userId, updatedAt])
   @@map("agent")
@@ -171,4 +173,37 @@ model CreditPurchase {
 
   @@index([userId])
   @@map("credit_purchase")
+}
+
+/// One execution of an agent: a chat turn today, a webhook or schedule run later.
+/// Kept apart from chats, so run history and Insights survive deleting a chat.
+model Run {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Cleared if the agent is deleted; `agentName` keeps the label for history.
+  agentId    String?
+  agent      Agent?   @relation(fields: [agentId], references: [id], onDelete: SetNull)
+  agentName  String
+  /// The chat this run answered in. A plain id, so the run outlives the chat.
+  conversationId String?
+  /// How the run started: "builder" (test chat) or "assistant".
+  trigger    String
+  /// "running" | "success" | "error" | "stopped"
+  status     String
+  input      String   @db.Text
+  output     String   @default("") @db.Text
+  error      String?  @db.Text
+  /// Step-by-step record (agents, tool calls, routing). Shape: RunStep[] in src/lib/runs/steps.ts
+  steps      Json
+  inputTokens  Int  @default(0)
+  outputTokens Int  @default(0)
+  creditsUsed  Int  @default(0)
+  startedAt    DateTime @default(now())
+  finishedAt   DateTime?
+  durationMs   Int?
+
+  @@index([userId, startedAt])
+  @@index([agentId, startedAt])
+  @@map("run")
 }
