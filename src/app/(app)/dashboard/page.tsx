@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { WorkflowBoard } from "@/components/dashboard/workflow-board";
 import { Skeleton } from "@/components/ui/skeleton";
 import { listAgentsForUser } from "@/lib/agents/data";
+import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Overview" };
@@ -10,8 +11,17 @@ export const metadata: Metadata = { title: "Overview" };
 /** Session + database reads stream in behind Suspense. */
 async function Agents() {
   const user = await requireUser();
-  const agents = await listAgentsForUser(user.id);
-  return <WorkflowBoard agents={agents} mode="overview" />;
+  const [agents, row] = await Promise.all([
+    listAgentsForUser(user.id),
+    prisma.user.findUnique({ where: { id: user.id }, select: { plan: true, stripeCustomerId: true } }),
+  ]);
+  return (
+    <WorkflowBoard
+      agents={agents}
+      mode="overview"
+      billing={{ plan: row?.plan === "pro" ? "pro" : "free", portal: Boolean(row?.stripeCustomerId) }}
+    />
+  );
 }
 
 function AgentsSkeleton() {

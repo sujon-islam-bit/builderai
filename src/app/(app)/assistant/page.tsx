@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { AssistantScreen } from "@/components/assistant/assistant-screen";
+import { listAgentChoices } from "@/lib/agents/data";
+import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
 
 export const metadata: Metadata = {
@@ -7,21 +10,41 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-/** The session is request data, so it streams in behind Suspense. */
-async function Welcome() {
+type AssistantSearchParams = Promise<{ c?: string; agent?: string }>;
+
+/** Session and the agent rows are request data, so they stream behind Suspense. */
+async function Assistant({ searchParams }: { searchParams: AssistantSearchParams }) {
+  const { c, agent: agentParam } = await searchParams;
   const user = await requireUser();
+  const [conversation, agents] = await Promise.all([
+    c ? prisma.conversation.findFirst({ where: { id: c, userId: user.id }, select: { id: true, agentId: true, title: true } }) : null,
+    listAgentChoices(user.id),
+  ]);
+
+  // Who answers: the open conversation's agent, else ?agent=<id> (only the user's own agents
+  // are in the list), else the newest agent whose saved graph can run, else the newest agent.
+  const agent =
+    (conversation && agents.find((a) => a.id === conversation.agentId)) ||
+    (agentParam && agents.find((a) => a.id === agentParam)) ||
+    agents.find((a) => a.ready) ||
+    agents[0] ||
+    null;
+  const openConversation = conversation && agent?.id === conversation.agentId ? conversation : null;
+
   return (
-    <div className="mx-auto w-full max-w-2xl px-6 py-16">
-      <h1 className="text-2xl font-semibold tracking-tight">Welcome, {user.name || "there"}</h1>
-      <p className="mt-2 text-muted-foreground">Your agents and your chats will live here.</p>
-    </div>
+    <AssistantScreen
+      agent={agent ? { id: agent.id, name: agent.name, graph: agent.graph } : null}
+      agents={agents.map(({ id, name }) => ({ id, name }))}
+      conversationId={openConversation?.id ?? null}
+      conversationTitle={openConversation?.title ?? null}
+    />
   );
 }
 
-export default function AssistantPage() {
+export default function AssistantPage({ searchParams }: { searchParams: AssistantSearchParams }) {
   return (
     <Suspense fallback={<div className="h-[calc(100svh-3.5rem)]" />}>
-      <Welcome />
+      <Assistant searchParams={searchParams} />
     </Suspense>
   );
 }

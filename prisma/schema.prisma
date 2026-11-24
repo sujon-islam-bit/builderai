@@ -22,12 +22,21 @@ model User {
   email         String         @unique
   emailVerified Boolean        @default(false)
   image         String?
+  plan          String         @default("free")
+  stripeCustomerId     String?  @unique
+  stripeSubscriptionId String?  @unique
+  /**
+   * One-time credit packs. Not reset with the monthly allowance.
+   */
+  bonusCredits  Int            @default(0)
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
   sessions      Session[]
   accounts      Account[]
   agents        Agent[]
   conversations Conversation[]
+  creditPurchases CreditPurchase[]
+  creditUsage     CreditUsage[]
 
   @@map("user")
 }
@@ -132,4 +141,34 @@ model Message {
 
   @@index([conversationId, createdAt])
   @@map("message")
+}
+
+/// One row per assistant reply that used a credit. It is kept apart from the
+/// chat messages on purpose: deleting a chat or an agent never gives credits back.
+model CreditUsage {
+  id             String   @id @default(cuid())
+  userId         String
+  /// "plan" counts against the monthly allowance; "pack" spent one purchased credit.
+  source         String
+  /// The chat the reply was in. A plain id, not a relation, so it outlives the chat.
+  conversationId String?
+  createdAt      DateTime @default(now())
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("credit_usage")
+}
+
+model CreditPurchase {
+  id              String   @id @default(cuid())
+  userId          String
+  sessionId       String   @unique
+  paymentIntentId String?  @unique
+  credits         Int
+  refunded        Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("credit_purchase")
 }

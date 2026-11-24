@@ -88,6 +88,7 @@ export const auth = betterAuth({
       create: {
         // Easy first-agent creation: every new account starts with a ready-to-chat agent.
         after: async (user) => {
+          await prisma.user.update({ where: { id: user.id }, data: { plan: "free" } }).catch(() => undefined);
           const template = getTemplate("general-chat");
           if (!template) return;
           await prisma.agent
