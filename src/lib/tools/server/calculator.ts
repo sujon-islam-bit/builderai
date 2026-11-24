@@ -124,7 +124,7 @@ function checkExpression(root: MathNode) {
       // passed as a value, e.g. as the compare callback of sort().
       const isCallee = path === "fn" && parent !== null && math.isFunctionNode(parent);
       if (!isCallee && typeof (math as unknown as Record<string, unknown>)[node.name] === "function") {
-        throw new ToolInputError(`"${node.name}" is a function: call it with arguments, e.g. ${node.name}(2).`);
+        throw new ToolInputError(`${node.name} is a function: call it with arguments, e.g. ${node.name}(2).`);
       }
       return;
     }
