@@ -5,7 +5,19 @@ import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 
 import { CREDIT_ALLOWANCE, creditPack, creditsLeft, FREE_AGENT_LIMIT, monthStartUtc, type BillingInterval } from "@/lib/billing-public";
+import { getAdminSettingsCached } from "@/lib/admin/settings";
 export { CREDIT_ALLOWANCE, FREE_AGENT_LIMIT };
+
+/** Plan credit allowance: the admin panel's Plans page can override the code defaults. */
+async function planAllowance(plan: "free" | "pro"): Promise<number> {
+  try {
+    const settings = await getAdminSettingsCached();
+    const value = settings.planCredits?.[plan];
+    return typeof value === "number" && value > 0 ? value : CREDIT_ALLOWANCE[plan];
+  } catch {
+    return CREDIT_ALLOWANCE[plan];
+  }
+}
 export type { BillingInterval };
 
 export function getStripe() {
@@ -32,11 +44,12 @@ export type CreditReservation = { usageId: string; userId: string; source: "plan
 function planCreditsUsed(db: Pick<Prisma.TransactionClient, "creditUsage">, userId: string) {
   return db.creditUsage.count({ where: { userId, source: "plan", createdAt: { gte: monthStartUtc() } } });
 }
-function outOfCreditsMessage(plan: "free" | "pro") {
-  const proAllowance = CREDIT_ALLOWANCE.pro.toLocaleString("en-US");
+async function outOfCreditsMessage(plan: "free" | "pro") {
+  const [proAllowanceN, freeAllowanceN] = await Promise.all([planAllowance("pro"), planAllowance("free")]);
+  const proAllowance = proAllowanceN.toLocaleString("en-US");
   return plan === "pro"
     ? `You've used this month's ${proAllowance} assistant replies. Buy a credit pack from the credits menu to keep going.`
-    : `You've used all ${CREDIT_ALLOWANCE.free} free assistant replies this month. They reset on the 1st, or upgrade to Pro for ${proAllowance} a month.`;
+    : `You've used all ${freeAllowanceN} free assistant replies this month. They reset on the 1st, or upgrade to Pro for ${proAllowance} a month.`;
 }
 
 /** Remaining assistant credits for this UTC month, plus purchased credits that do not reset. */
@@ -51,7 +64,7 @@ export async function assistantCredits(userId: string): Promise<{
     planCreditsUsed(prisma, userId),
   ]);
   const plan = user?.plan === "pro" ? "pro" : "free";
-  const total = CREDIT_ALLOWANCE[plan];
+  const total = await planAllowance(plan);
   const bonus = user?.bonusCredits ?? 0;
   return { plan, total, bonus, remaining: creditsLeft(total, used) + bonus };
 }
@@ -69,13 +82,13 @@ export async function reserveCredit(userId: string): Promise<{ ok: true; reserva
       const user = await tx.user.findUnique({ where: { id: userId }, select: { plan: true } });
       const plan = user?.plan === "pro" ? "pro" : "free";
       let source: CreditReservation["source"] = "plan";
-      if ((await planCreditsUsed(tx, userId)) >= CREDIT_ALLOWANCE[plan]) {
+      if ((await planCreditsUsed(tx, userId)) >= (await planAllowance(plan))) {
         // Allowance used up: spend a purchased credit if there is one (never below zero).
         const spent = await tx.user.updateMany({
           where: { id: userId, bonusCredits: { gt: 0 } },
           data: { bonusCredits: { decrement: 1 } },
         });
-        if (spent.count === 0) return { ok: false as const, error: outOfCreditsMessage(plan) };
+        if (spent.count === 0) return { ok: false as const, error: await outOfCreditsMessage(plan) };
         source = "pack";
       }
       const usage = await tx.creditUsage.create({ data: { userId, source } });
@@ -219,13 +232,27 @@ export async function applyChargeDispute(stripe: Stripe, chargeRef: string | Str
 }
 
 
-/** Returns an error string when a free account is at the agent cap. */
+/** Returns an error string when an account is at its agent cap.
+ *  Caps come from the admin panel's Plan limits (code defaults as fallback;
+ *  a Pro cap of 0 means no cap). */
 export async function agentLimitError(userId: string) {
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { plan: true } });
-  if (user?.plan === "pro") return null;
+  let freeCap = FREE_AGENT_LIMIT;
+  let proCap = 0;
+  try {
+    const settings = await getAdminSettingsCached();
+    if (settings.limits.maxAgentsFree > 0) freeCap = settings.limits.maxAgentsFree;
+    proCap = settings.limits.maxAgentsPro;
+  } catch {
+    // Settings unavailable: code defaults apply.
+  }
   const count = await prisma.agent.count({ where: { userId } });
-  if (count < FREE_AGENT_LIMIT) return null;
-  return `Free includes ${FREE_AGENT_LIMIT} agents. Upgrade to Pro for unlimited.`;
+  if (user?.plan === "pro") {
+    if (proCap > 0 && count >= proCap) return `Pro includes ${proCap} agents on this workspace.`;
+    return null;
+  }
+  if (count < freeCap) return null;
+  return `Free includes ${freeCap} agents. Upgrade to Pro for unlimited.`;
 }
 
 

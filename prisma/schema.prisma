@@ -23,6 +23,10 @@ model User {
   emailVerified Boolean        @default(false)
   image         String?
   plan          String         @default("free")
+  /// "user" | "support" | "owner" — owner/support get the admin panel.
+  role          String         @default("user")
+  /// Suspended accounts cannot sign in or run agents (admin panel action).
+  suspended     Boolean        @default(false)
   stripeCustomerId     String?  @unique
   stripeSubscriptionId String?  @unique
   /**
@@ -38,6 +42,8 @@ model User {
   creditPurchases CreditPurchase[]
   creditUsage     CreditUsage[]
   runs            Run[]
+  adminAudits     AdminAudit[]   @relation("AdminAuditAdmin")
+  auditEntries    AdminAudit[]   @relation("AdminAuditTarget")
 
   @@map("user")
 }
@@ -102,6 +108,8 @@ model Agent {
   graph         Json
   /// Set when the agent was created from a template (e.g. "research-assistant")
   templateId    String?
+  /// Disabled by the owner in the admin panel: hidden from runs until re-enabled.
+  disabled      Boolean        @default(false)
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
   conversations Conversation[]
@@ -206,4 +214,40 @@ model Run {
   @@index([userId, startedAt])
   @@index([agentId, startedAt])
   @@map("run")
+}
+
+// ─── Admin panel (customization phase) ───
+
+/// One row per action taken in the owner admin panel (credits given, accounts
+/// suspended, settings changed…). Powers the Team & audit log page and the
+/// "By: You" rows of a user's credit history.
+model AdminAudit {
+  id        String   @id @default(cuid())
+  adminId   String
+  admin     User     @relation("AdminAuditAdmin", fields: [adminId], references: [id], onDelete: Cascade)
+  /// What happened, e.g. "Gave 100 credits", "Suspended account", "Saved settings".
+  action    String
+  /// Who or what it hit: a user email, an agent name, "Settings"…
+  target    String   @default("")
+  /// Signed credit change for credit actions (+500 / −12); null otherwise.
+  creditDelta Int?
+  /// The user the action belongs to, when it is about one user.
+  targetUserId String?
+  targetUser   User? @relation("AdminAuditTarget", fields: [targetUserId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([targetUserId, createdAt])
+  @@map("admin_audit")
+}
+
+/// Key/value store for everything the admin panel's Settings, Tools & limits
+/// and Moderation pages control (provider, maintenance, toggles, blocked
+/// domains…). One row per key; `value` is JSON.
+model AdminSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+
+  @@map("admin_setting")
 }

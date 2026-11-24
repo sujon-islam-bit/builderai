@@ -11,6 +11,7 @@ import { UserMenu } from "@/components/user-menu";
 import { assistantCredits } from "@/lib/billing";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser, requireUser } from "@/lib/session";
+import { getAdminSettingsCached } from "@/lib/admin/settings";
 
 /** Reads the session, so it streams in behind a Suspense boundary (Cache Components). */
 async function CurrentUserMenu() {
@@ -30,10 +31,28 @@ async function CreditBalance() {
   );
 }
 
+/** Owner's announcement banner (admin panel → Settings). */
+async function AnnouncementBar() {
+  try {
+    const settings = await getAdminSettingsCached();
+    if (!settings.announcement.trim()) return null;
+    return (
+      <div className="bg-brand px-4 py-2 text-center text-sm font-medium text-brand-foreground">
+        {settings.announcement}
+      </div>
+    );
+  } catch {
+    return null;
+  }
+}
+
 function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-screen flex-col">
       <TimeZoneCookie />
+      <Suspense fallback={null}>
+        <AnnouncementBar />
+      </Suspense>
       <header className="sticky top-0 z-20 flex h-14 w-full items-center gap-3 border-b bg-background/80 px-4 backdrop-blur dark:bg-background dark:backdrop-blur-none">
         <Logo href="/assistant" compactOnMobile />
         <div className="ml-auto flex items-center gap-1.5">
@@ -56,9 +75,45 @@ function Shell({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** Session check streams here so the header and sidebar stay on screen. */
+function GateNotice({ title, body }: { title: string; body: string }) {
+  return (
+    <div className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center px-4 py-16 text-center">
+      <h1 className="text-2xl font-semibold">{title}</h1>
+      <p className="mt-2 text-sm text-muted-foreground">{body}</p>
+    </div>
+  );
+}
+
+/** Session check streams here so the header and sidebar stay on screen.
+ *  Also enforces the admin panel's suspension and maintenance gates. */
 async function SignedIn({ children }: { children: React.ReactNode }) {
-  if (!(await getCurrentUser())) redirect("/sign-in?reauth=1");
+  const user = await getCurrentUser();
+  if (!user) redirect("/sign-in?reauth=1");
+  const row = await prisma.user
+    .findUnique({ where: { id: user.id }, select: { role: true, suspended: true } })
+    .catch(() => null);
+  if (row?.suspended) {
+    return (
+      <GateNotice
+        title="Account suspended"
+        body="This account has been suspended by the workspace owner. If you think this is a mistake, contact the owner."
+      />
+    );
+  }
+  const isStaff = row?.role === "owner" || row?.role === "support";
+  if (!isStaff) {
+    const maintenance = await getAdminSettingsCached()
+      .then((s) => s.maintenanceMode)
+      .catch(() => false);
+    if (maintenance) {
+      return (
+        <GateNotice
+          title="We'll be right back"
+          body="BuilderAI is paused for maintenance. Your agents and credits are safe — try again soon."
+        />
+      );
+    }
+  }
   return children;
 }
 

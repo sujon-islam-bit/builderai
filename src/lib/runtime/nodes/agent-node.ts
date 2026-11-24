@@ -199,7 +199,10 @@ export function createAgentNode(spec: AgentNodeSpec) {
     }
     if (!state.awaitingModel[nodeId]) thread = [...thread, buildUserTurn(state, spec)];
 
-    const toolLimitReached = (state.toolCalls[nodeId] ?? 0) >= data.maxToolCalls;
+    const toolCap = ctx.maxToolCallsPerRun
+      ? Math.min(data.maxToolCalls, ctx.maxToolCallsPerRun)
+      : data.maxToolCalls;
+    const toolLimitReached = (state.toolCalls[nodeId] ?? 0) >= toolCap;
     let finalText = "";
 
     // 2. Call Claude, continuing while a server tool pauses the turn.

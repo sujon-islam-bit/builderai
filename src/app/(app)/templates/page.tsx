@@ -4,12 +4,13 @@ import { toolIcon } from "@/components/builder/tool-icons";
 import { AgentIcon } from "@/components/templates/template-icon";
 import { UseTemplateButton } from "@/components/templates/use-template-button";
 import { Badge } from "@/components/ui/badge";
-import { AGENT_TEMPLATES } from "@/lib/agents/templates";
+import { listPublishedTemplates } from "@/lib/agents/all-templates";
 
 export const metadata: Metadata = { title: "Templates" };
 
-/** Fully static: templates are code, so this page prerenders into the static shell. */
-export default function TemplatesPage() {
+/** Built-in templates are code; the owner's custom templates live in settings. */
+export default async function TemplatesPage() {
+  const AGENT_TEMPLATES = await listPublishedTemplates();
   return (
     <div className="mx-auto grid w-full max-w-6xl gap-8 px-4 py-8">
       <div>

@@ -7,6 +7,7 @@ import { nextCookies } from "better-auth/next-js";
 import { emailOTP } from "better-auth/plugins";
 import { graphToJson } from "@/lib/agents/data";
 import { getTemplate } from "@/lib/agents/templates";
+import { getAdminSettings, getAdminSettingsCached } from "@/lib/admin/settings";
 import { emailDelivery, sendOtpEmail } from "@/lib/mail";
 import { prisma } from "@/lib/prisma";
 
@@ -70,6 +71,17 @@ export const auth = betterAuth({
           message: "Email codes are not set up on this server yet. Sign in with a password, Google or GitHub.",
         });
       }
+      // Admin panel: the owner can switch email-code sign-in off.
+      if (ctx.path === SEND_CODE_PATH) {
+        const emailOn = await getAdminSettings()
+          .then((s) => s.emailSignIn)
+          .catch(() => true);
+        if (!emailOn) {
+          throw new APIError("FORBIDDEN", {
+            message: "Email sign-in is switched off right now. Use a password or a provider button.",
+          });
+        }
+      }
     }),
     after: createAuthMiddleware(async (ctx) => {
       if (ctx.path !== SEND_CODE_PATH) return;
@@ -86,6 +98,31 @@ export const auth = betterAuth({
   databaseHooks: {
     user: {
       create: {
+        // Admin panel gates: closed signups and disposable-email blocking.
+        before: async (user) => {
+          try {
+            const settings = await getAdminSettings();
+            if (!settings.openSignups) {
+              throw new APIError("FORBIDDEN", { message: "Signups are closed right now." });
+            }
+            if (settings.abuse.blockDisposableEmails) {
+              const domain = (user.email ?? "").split("@")[1]?.toLowerCase() ?? "";
+              const DISPOSABLE = [
+                "mailinator.com", "guerrillamail.com", "tempmail.com", "10minutemail.com",
+                "yopmail.com", "throwawaymail.com", "getnada.com", "maildrop.cc",
+                "temp-mail.org", "fakeinbox.com",
+              ];
+              if (DISPOSABLE.includes(domain)) {
+                throw new APIError("BAD_REQUEST", {
+                  message: "Please use a regular email address, not a disposable one.",
+                });
+              }
+            }
+          } catch (error) {
+            if (error instanceof APIError) throw error;
+            // Settings unavailable: allow the signup (fail open).
+          }
+        },
         // Easy first-agent creation: every new account starts with a ready-to-chat agent.
         after: async (user) => {
           await prisma.user.update({ where: { id: user.id }, data: { plan: "free" } }).catch(() => undefined);

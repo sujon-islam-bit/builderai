@@ -14,6 +14,10 @@ export interface RuntimeContext {
   history: { role: "user" | "assistant"; content: string }[];
   /** agent node id -> label, for multi-agent hand-off messages */
   agentLabels: Record<string, string>;
+  /** Admin panel tool gates: return false to keep a tool out of this run. */
+  toolFilter?: (toolId: string) => boolean;
+  /** Admin panel cap on tool calls per run (the node's own setting can be lower). */
+  maxToolCallsPerRun?: number;
 }
 
 /** A canvas tool node resolved into something Claude can call. */

@@ -9,6 +9,7 @@ import { applyRunEvent, EMPTY_REPLY_CONTENT, emptyTranscript, FAILED_RUN_CONTENT
 import { chargeCredit, refundCredit, reserveCredit, type CreditReservation } from "@/lib/billing";
 import { createRunRecorder } from "@/lib/runs/steps";
 import { getCurrentUser } from "@/lib/session";
+import { getAdminSettings } from "@/lib/admin/settings";
 
 /** Hard ceiling for a single run, on top of the graph's recursion limit. */
 const RUN_TIMEOUT_MS = 5 * 60 * 1000;
@@ -79,6 +80,32 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
     const graph = body.data.graph ?? parseAgentGraph(agent.graph);
     if (!graph) return jsonError(422, "This agent's saved graph is invalid. Open it in the builder and save again.");
+
+    // Admin panel enforcement: suspension, maintenance, disabled agents,
+    // the per-minute run limit and the tool gates.
+    const [userRow, adminSettings] = await Promise.all([
+      prisma.user.findUnique({ where: { id: user.id }, select: { plan: true, role: true, suspended: true } }),
+      getAdminSettings(),
+    ]);
+    if (userRow?.suspended) return jsonError(403, "This account is suspended. Contact the workspace owner.");
+    const isStaff = userRow?.role === "owner" || userRow?.role === "support";
+    if (adminSettings.maintenanceMode && !isStaff) {
+      return jsonError(503, "BuilderAI is paused for maintenance. Try again soon.");
+    }
+    if (agent.disabled) return jsonError(403, "This agent has been disabled by the workspace owner.");
+    const recentRuns = await prisma.run.count({
+      where: { userId: user.id, startedAt: { gte: new Date(Date.now() - 60_000) } },
+    });
+    if (recentRuns >= adminSettings.limits.runsPerMinute) {
+      return jsonError(429, "Too many runs this minute. Wait a few seconds and try again.");
+    }
+    const plan = userRow?.plan === "pro" ? "pro" : "free";
+    const toolFilter = (toolId: string) => {
+      const gate = adminSettings.tools[toolId];
+      if (!gate) return true;
+      if (!gate.enabled) return false;
+      return plan === "pro" ? gate.pro : gate.free;
+    };
 
     // Take one credit before anything is written. It is given back if Claude never answers.
     const reserved = await reserveCredit(user.id);
@@ -183,6 +210,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
             history,
             signal,
             timeoutMs: RUN_TIMEOUT_MS,
+            toolFilter,
+            maxToolCallsPerRun: adminSettings.limits.maxToolCallsPerRun,
           });
           let step = await run.next();
           while (!step.done) {

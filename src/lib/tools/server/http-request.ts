@@ -95,8 +95,18 @@ export const httpRequestTool: ToolImplementation = {
           }
         }
 
+        // The admin panel's HTTP timeout caps the node's own setting.
+        let effectiveTimeoutMs = timeoutMs;
+        try {
+          const { getAdminSettingsCached } = await import("@/lib/admin/settings");
+          const cap = (await getAdminSettingsCached()).limits.httpTimeoutS;
+          if (cap > 0) effectiveTimeoutMs = Math.min(timeoutMs, cap * 1000);
+        } catch {
+          // Settings unavailable: use the node's own timeout.
+        }
+
         const started = Date.now();
-        const response = await safeFetch(url, { method, headers: requestHeaders, body, signal, timeoutMs });
+        const response = await safeFetch(url, { method, headers: requestHeaders, body, signal, timeoutMs: effectiveTimeoutMs });
         const contentType = response.headers.get("content-type") ?? "";
         const { text: raw, truncated } = await readTextCapped(response);
 

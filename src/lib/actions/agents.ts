@@ -5,7 +5,7 @@ import { z } from "zod";
 import { getAgentForUser, graphToJson } from "@/lib/agents/data";
 import { createDefaultGraph } from "@/lib/agents/defaults";
 import { agentGraphSchema } from "@/lib/agents/schema";
-import { getTemplate } from "@/lib/agents/templates";
+import { findTemplate } from "@/lib/agents/all-templates";
 import { prisma } from "@/lib/prisma";
 import { agentLimitError } from "@/lib/billing";
 import { requireUser } from "@/lib/session";
@@ -46,8 +46,9 @@ export async function createAgentFromTemplate(templateId: string): Promise<Actio
   const user = await requireUser();
   const limit = await agentLimitError(user.id);
   if (limit) return { ok: false, error: limit };
-  const template = getTemplate(templateId);
-  if (!template) return { ok: false, error: "Template not found" };
+  const found = await findTemplate(templateId);
+  if (!found || !found.published) return { ok: false, error: "Template not found" };
+  const template = found.template;
 
   const agent = await prisma.agent.create({
     data: {
@@ -116,6 +117,17 @@ export async function saveAgentGraph(agentId: string, graph: unknown): Promise<A
 
   const existing = await getAgentForUser(user.id, agentId);
   if (!existing) return { ok: false, error: "Agent not found" };
+
+  // Admin panel cap on nodes per agent.
+  try {
+    const { getAdminSettingsCached } = await import("@/lib/admin/settings");
+    const maxNodes = (await getAdminSettingsCached()).limits.maxNodesPerAgent;
+    if (maxNodes > 0 && parsed.data.nodes.length > maxNodes) {
+      return { ok: false, error: `This workspace allows at most ${maxNodes} nodes per agent.` };
+    }
+  } catch {
+    // Settings unavailable: no cap.
+  }
 
   const updated = await prisma.agent.update({
     where: { id: agentId },

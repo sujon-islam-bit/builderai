@@ -103,6 +103,19 @@ export async function assertPublicUrl(url: URL): Promise<void> {
     throw new ToolInputError(`Requests to ${hostname} are blocked.`);
   }
 
+  // Owner-managed block list (admin panel → Moderation).
+  try {
+    const { getAdminSettingsCached } = await import("@/lib/admin/settings");
+    const settings = await getAdminSettingsCached();
+    const blocked = settings.blockedDomains.some(
+      (domain) => hostname === domain || hostname.endsWith(`.${domain}`),
+    );
+    if (blocked) throw new ToolInputError(`Requests to ${hostname} are blocked.`);
+  } catch (error) {
+    if (error instanceof ToolInputError) throw error;
+    // Settings unavailable: the built-in private/local guards above still apply.
+  }
+
   const addresses = net.isIP(hostname)
     ? [hostname]
     : (await dns.lookup(hostname, { all: true, verbatim: true }).catch(() => {

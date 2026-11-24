@@ -25,6 +25,10 @@ export interface RunOptions {
   /** Injectable for tests */
   memory?: MemoryStore;
   anthropic?: Anthropic;
+  /** Admin panel tool gates (see RuntimeContext). */
+  toolFilter?: (toolId: string) => boolean;
+  /** Admin panel cap on tool calls per run. */
+  maxToolCallsPerRun?: number;
 }
 
 export interface RunResult {
@@ -76,6 +80,8 @@ export async function* runAgentGraph(options: RunOptions): AsyncGenerator<RunEve
       agentLabels: Object.fromEntries(
         graph.nodes.filter((n) => n.type === "agent").map((n) => [n.id, n.data.label]),
       ),
+      toolFilter: options.toolFilter,
+      maxToolCallsPerRun: options.maxToolCallsPerRun,
     };
 
     const compiled = compileAgentGraph(graph, ctx);

@@ -74,10 +74,12 @@ export function compileAgentGraph(graph: AgentGraph, ctx: RuntimeContext) {
     if (!reachable.has(node.id)) continue;
 
     if (node.type === "agent") {
-      const tools: AttachedTool[] = toolsForAgent(graph, node.id).map((t) => ({
-        nodeId: t.id,
-        tool: resolveTool(t.data, { model: node.data.model }),
-      }));
+      const tools: AttachedTool[] = toolsForAgent(graph, node.id)
+        .filter((t) => !ctx.toolFilter || ctx.toolFilter(t.data.toolId))
+        .map((t) => ({
+          nodeId: t.id,
+          tool: resolveTool(t.data, { model: node.data.model }),
+        }));
       const next = targetOf(node.id, HANDLES.out);
       builder.addNode(agentKey(node.id), createAgentNode({ nodeId: node.id, data: node.data, tools, ctx }));
 
