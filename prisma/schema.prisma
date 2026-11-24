@@ -48,11 +48,11 @@ model Session {
 }
 
 model Account {
-  id                    String    @id
-  providerId            String
-  providerAccountId     String
-  userId                String
-  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id         String @id
+  accountId  String
+  providerId String
+  userId     String
+  user       User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   accessToken           String?
   refreshToken          String?
@@ -83,17 +83,17 @@ model Verification {
 // ─── BuilderAI ───
 
 model Agent {
-  id          String         @id @default(cuid())
-  userId      String
-  user        User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  name        String
-  description String         @default("")
+  id            String         @id @default(cuid())
+  userId        String
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name          String
+  description   String         @default("")
   /// The full canvas: { version, nodes, edges, settings }. See src/lib/agents/schema.ts
-  graph       Json
+  graph         Json
   /// Set when the agent was created from a template (e.g. "research-assistant")
-  templateId  String?
-  createdAt   DateTime       @default(now())
-  updatedAt   DateTime       @updatedAt
+  templateId    String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
   conversations Conversation[]
 
   @@index([userId, updatedAt])
@@ -121,14 +121,14 @@ enum MessageRole {
 }
 
 model Message {
-  id             String      @id @default(cuid())
+  id             String       @id @default(cuid())
   conversationId String
   conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   role           MessageRole
-  content        String      @db.Text
+  content        String       @db.Text
   /// Tool calls, routing decisions and notices captured during the run (for UI replay)
   trace          Json?
-  createdAt      DateTime    @default(now())
+  createdAt      DateTime     @default(now())
 
   @@index([conversationId, createdAt])
   @@map("message")
