@@ -19,6 +19,7 @@ import {
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useState } from "react";
+import { confirmLeave } from "@/components/builder/unsaved-changes";
 import { useMeasuredMinWidth } from "@/lib/use-min-width";
 import { cn } from "@/lib/utils";
 
@@ -100,6 +101,7 @@ export function AppSidebar({ flush = false }: { flush?: boolean }) {
           >
             <Link
               href="/dashboard"
+              onNavigate={confirmLeave}
               tabIndex={collapsed ? -1 : 0}
               className="inline-flex size-8 shrink-0 items-center justify-center rounded-md hover:bg-sidebar-accent"
               aria-label="Agents"
@@ -188,6 +190,7 @@ function Row({
       title={item.label}
       aria-current={current ? "page" : undefined}
       onClick={onClick}
+      onNavigate={confirmLeave}
       className={cn(
         "flex h-9 items-center gap-0.5 rounded-md px-1 text-sm hover:bg-sidebar-accent",
         current && "bg-sidebar-accent",
