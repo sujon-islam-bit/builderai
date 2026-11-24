@@ -7,19 +7,30 @@ import { useEffect, useState } from "react";
 import { Logo } from "@/components/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { UserMenu, type MenuUser } from "@/components/user-menu";
 import { NAV } from "@/lib/marketing";
 import { cn } from "@/lib/utils";
 
 const linkClass =
   "rounded-full px-2.5 py-1.5 text-[13px] tracking-[0.12em] uppercase hover:bg-black/5 dark:hover:bg-white/10";
 
-export function SiteHeader() {
+export function SiteHeader({
+  user,
+  plan = "free",
+  pending = false,
+}: {
+  user: MenuUser | null;
+  plan?: "free" | "pro";
+  pending?: boolean;
+}) {
   const pathname = usePathname();
   // The mobile menu remembers the page it was opened on, so it closes itself on navigation.
   const [openOn, setOpenOn] = useState<string | null>(null);
   const open = openOn === pathname;
   const close = () => setOpenOn(null);
-  const mobileItems = [...NAV, { href: "/sign-in", label: "Sign in" }];
+  const signedIn = Boolean(user);
+  const mobileItems = signedIn ? NAV : [...NAV, { href: "/sign-in", label: "Sign in" }];
 
   // Escape closes the mobile menu, like any dropdown.
   useEffect(() => {
@@ -47,15 +58,23 @@ export function SiteHeader() {
         </nav>
         <div className="ml-auto flex items-center gap-1">
           <ThemeToggle />
-          <Button variant="ghost" className="hidden h-9 rounded-full px-3 text-[13px] tracking-[0.12em] uppercase sm:inline-flex" asChild>
-            <Link href="/sign-in">Sign in</Link>
-          </Button>
-          <Button className="h-9 rounded-full bg-[#ffbcca] px-4 text-[13px] tracking-[0.12em] text-[#212121] uppercase hover:bg-[#ffadc4]" asChild>
-            <Link href="/sign-up">
-              <span className="sm:hidden">Start</span>
-              <span className="hidden sm:inline">Get started</span>
-            </Link>
-          </Button>
+          {pending ? (
+            <Skeleton className="size-8 rounded-full" />
+          ) : signedIn && user ? (
+            <UserMenu user={user} plan={plan} />
+          ) : (
+            <>
+              <Button variant="ghost" className="hidden h-9 rounded-full px-3 text-[13px] tracking-[0.12em] uppercase sm:inline-flex" asChild>
+                <Link href="/sign-in">Sign in</Link>
+              </Button>
+              <Button className="h-9 rounded-full bg-[#ffbcca] px-4 text-[13px] tracking-[0.12em] text-[#212121] uppercase hover:bg-[#ffadc4]" asChild>
+                <Link href="/sign-up">
+                  <span className="sm:hidden">Start</span>
+                  <span className="hidden sm:inline">Get started</span>
+                </Link>
+              </Button>
+            </>
+          )}
           <Button
             type="button"
             variant="ghost"
