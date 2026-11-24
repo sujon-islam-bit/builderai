@@ -5,6 +5,8 @@ import { prismaAdapter } from "better-auth/adapters/prisma";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
 import { emailOTP } from "better-auth/plugins";
+import { graphToJson } from "@/lib/agents/data";
+import { getTemplate } from "@/lib/agents/templates";
 import { emailDelivery, sendOtpEmail } from "@/lib/mail";
 import { prisma } from "@/lib/prisma";
 
@@ -79,6 +81,29 @@ export const auth = betterAuth({
         message: "We couldn't send the code. Check the address and try again in a minute.",
       });
     }),
+  },
+
+  databaseHooks: {
+    user: {
+      create: {
+        // Easy first-agent creation: every new account starts with a ready-to-chat agent.
+        after: async (user) => {
+          const template = getTemplate("general-chat");
+          if (!template) return;
+          await prisma.agent
+            .create({
+              data: {
+                userId: user.id,
+                name: "My First Agent",
+                description: "A friendly assistant with memory. Open it and say hi!",
+                templateId: template.id,
+                graph: graphToJson(template.build()),
+              },
+            })
+            .catch((error) => console.error(error));
+        },
+      },
+    },
   },
 
   // nextCookies must stay last so it can set cookies from server actions.
