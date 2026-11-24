@@ -12,7 +12,8 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:seed": "prisma db seed",
-    "db:studio": "prisma studio"
+    "db:studio": "prisma studio",
+    "test:runtime": "tsx --conditions=react-server scripts/smoke-runtime.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.9.0",
