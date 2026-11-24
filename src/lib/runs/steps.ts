@@ -104,8 +104,8 @@ export function createRunRecorder(startedAt = Date.now(), now: () => number = Da
           outputTokens: 0,
           notices: [],
         };
-        latest.set(event.nodeId, step);
         steps.push(step);
+        latest.set(event.nodeId, step);
         return;
       }
       case "node_end": {
@@ -148,11 +148,10 @@ export function createRunRecorder(startedAt = Date.now(), now: () => number = Da
         inputTokens += event.inputTokens;
         outputTokens += event.outputTokens;
         const step = latest.get(event.nodeId);
-        if (step) {
-          step.inputTokens += event.inputTokens;
-          step.outputTokens += event.outputTokens;
-          step.model = event.model;
-        }
+        if (!step) return;
+        step.model = event.model;
+        step.inputTokens += event.inputTokens;
+        step.outputTokens += event.outputTokens;
         return;
       }
       case "notice": {
