@@ -5,6 +5,7 @@ import { BillingHydrate } from "@/components/billing-hydrate";
 import { CreditsMenu } from "@/components/credits-menu";
 import { Logo } from "@/components/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { TimeZoneCookie } from "@/components/time-zone-cookie";
 import { Skeleton } from "@/components/ui/skeleton";
 import { UserMenu } from "@/components/user-menu";
 import { assistantCredits } from "@/lib/billing";
@@ -32,6 +33,7 @@ async function CreditBalance() {
 function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-screen flex-col">
+      <TimeZoneCookie />
       <header className="sticky top-0 z-20 flex h-14 w-full items-center gap-3 border-b bg-background/80 px-4 backdrop-blur dark:bg-background dark:backdrop-blur-none">
         <Logo href="/assistant" compactOnMobile />
         <div className="ml-auto flex items-center gap-1.5">
