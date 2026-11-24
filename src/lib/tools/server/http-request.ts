@@ -18,8 +18,8 @@ export function extractPlaceholders(...templates: string[]): string[] {
   return [...names];
 }
 
-function fill(template: string, values: Record<string, string>, encode: (value: string) => string): string {
-  return template.replace(PLACEHOLDER, (match, name) => (name in values ? encode(values[name]) : match));
+function fill(template: string, values: Record<string, string>, encode: (v: string) => string) {
+  return template.replace(PLACEHOLDER, (_, name: string) => encode(values[name] ?? ""));
 }
 
 /**
@@ -61,10 +61,12 @@ export const httpRequestTool: ToolImplementation = {
     const headers = (Array.isArray(node.config.headers) ? node.config.headers : []) as HeaderPair[];
     const timeoutMs = configValue(node.config, "timeoutMs", 15_000);
     const maxChars = configValue(node.config, "maxResponseChars", 12_000);
-    const params = extractPlaceholders(urlTemplate, bodyTemplate, ...headers.flatMap((h) => [h.key, h.value]));
+    const params = extractPlaceholders(urlTemplate, bodyTemplate, ...headers.map((h) => h.value ?? ""));
 
-    const shape: Record<string, z.ZodTypeAny> = {};
-    for (const name of params) shape[name] = z.coerce.string();
+    const shape: Record<string, z.ZodType<string>> = {};
+    for (const name of params) {
+      shape[name] = z.coerce.string().describe(`Value for {{${name}}}`);
+    }
 
     return defineClientTool({
       name: node.name,

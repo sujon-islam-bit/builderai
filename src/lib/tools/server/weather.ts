@@ -112,8 +112,8 @@ export const weatherTool: ToolImplementation = {
           const options = candidates.slice(0, 5).map((c) => [c.name, c.admin1, c.country].filter(Boolean).join(", "));
           throw new ToolInputError(
             options.length
-              ? `Couldn't find "${location}". Places named "${name}" include ${options.join("; ")}. Add a region or country to narrow it down.`
-              : `Couldn't find "${location}".`,
+              ? `Couldn't find "${location}". Places named "${name}": ${options.join("; ")}.`
+              : `Couldn't find a place called "${location}".`,
           );
         }
 

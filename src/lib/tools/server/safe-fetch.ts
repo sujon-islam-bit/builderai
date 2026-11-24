@@ -53,7 +53,7 @@ function ipv6Groups(ip: string): number[] | null {
   if (dotted) {
     if (!net.isIPv4(dotted[2])) return null;
     const [a, b, c, d] = dotted[2].split(".").map(Number);
-    address = `${dotted[1]}:${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+    address = `${dotted[1]}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
   }
   const halves = address.split("::");
   if (halves.length > 2) return null;
