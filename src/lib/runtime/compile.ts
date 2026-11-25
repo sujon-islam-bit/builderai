@@ -6,6 +6,17 @@ import { HANDLES } from "@/lib/agents/schema";
 import { edgesFrom, nodeById, toolsForAgent } from "@/lib/agents/validate";
 import { resolveTool } from "@/lib/tools/server";
 import { createAgentNode } from "./nodes/agent-node";
+import {
+  createCodeNode,
+  createDatetimeNode,
+  createIfNode,
+  createLoopNode,
+  createPassThroughNode,
+  createSetNode,
+  createStopNode,
+  createSwitchNode,
+  createWaitNode,
+} from "./nodes/logic-nodes";
 import { createEndNode, createRouterNode } from "./nodes/router-node";
 import { createToolsNode } from "./nodes/tools-node";
 import { RunState, type RunStateType } from "./state";
@@ -40,6 +51,19 @@ export function compileAgentGraph(graph: AgentGraph, ctx: RuntimeContext) {
         return `router__${id}`;
       case "end":
         return `end__${id}`;
+      case "if":
+      case "switch":
+      case "loop":
+        return `branch__${id}`;
+      case "set":
+      case "code":
+      case "wait":
+      case "datetime":
+      case "merge":
+      case "noop":
+        return `logic__${id}`;
+      case "stop":
+        return `stop__${id}`;
       default:
         return END; // tools and start are never flow targets (validation enforces this)
     }
@@ -119,6 +143,60 @@ export function compileAgentGraph(graph: AgentGraph, ctx: RuntimeContext) {
     if (node.type === "end") {
       builder.addNode(`end__${node.id}`, createEndNode(node.id, node.data.label));
       builder.addEdge(`end__${node.id}`, END);
+    }
+
+    /* — Logic blocks (Batch 1): plain steps, branches and the loop — */
+
+    if (node.type === "if") {
+      const key = `branch__${node.id}`;
+      builder.addNode(key, createIfNode({ nodeId: node.id, data: node.data }));
+      builder.addConditionalEdges(key, (state: RunStateType) => state.branchChoice[node.id] ?? HANDLES.falseBranch, {
+        [HANDLES.trueBranch]: targetOf(node.id, HANDLES.trueBranch),
+        [HANDLES.falseBranch]: targetOf(node.id, HANDLES.falseBranch),
+      });
+    }
+
+    if (node.type === "switch") {
+      const key = `branch__${node.id}`;
+      const handleIds = [...node.data.cases.map((c) => c.id), HANDLES.defaultRoute];
+      const pathMap = Object.fromEntries(handleIds.map((h) => [h, targetOf(node.id, h)]));
+      builder.addNode(key, createSwitchNode({ nodeId: node.id, data: node.data }));
+      builder.addConditionalEdges(
+        key,
+        (state: RunStateType) => state.branchChoice[node.id] ?? HANDLES.defaultRoute,
+        pathMap,
+      );
+    }
+
+    if (node.type === "loop") {
+      const key = `branch__${node.id}`;
+      builder.addNode(key, createLoopNode({ nodeId: node.id, data: node.data }));
+      builder.addConditionalEdges(key, (state: RunStateType) => state.branchChoice[node.id] ?? HANDLES.loopDone, {
+        [HANDLES.loopBody]: targetOf(node.id, HANDLES.loopBody),
+        [HANDLES.loopDone]: targetOf(node.id, HANDLES.loopDone),
+      });
+    }
+
+    if (node.type === "set" || node.type === "code" || node.type === "wait" || node.type === "datetime" || node.type === "merge" || node.type === "noop") {
+      const key = `logic__${node.id}`;
+      const factory =
+        node.type === "set"
+          ? createSetNode({ nodeId: node.id, data: node.data })
+          : node.type === "code"
+            ? createCodeNode({ nodeId: node.id, data: node.data, ctx })
+            : node.type === "wait"
+              ? createWaitNode({ nodeId: node.id, data: node.data, ctx })
+              : node.type === "datetime"
+                ? createDatetimeNode({ nodeId: node.id, data: node.data })
+                : createPassThroughNode(node.type, { nodeId: node.id, label: node.data.label });
+      builder.addNode(key, factory);
+      builder.addEdge(key, targetOf(node.id, HANDLES.out));
+    }
+
+    if (node.type === "stop") {
+      // A Stop block ends the run here; anything wired after it never runs.
+      builder.addNode(`stop__${node.id}`, createStopNode({ nodeId: node.id, data: node.data }));
+      builder.addEdge(`stop__${node.id}`, END);
     }
   }
 

@@ -1,13 +1,47 @@
 "use client";
 
 import { Handle, type NodeProps, Position, useUpdateNodeInternals } from "@xyflow/react";
-import { BotIcon, BrainIcon, DatabaseIcon, GitForkIcon, PlayIcon, SquareIcon, WrenchIcon } from "lucide-react";
+import {
+  ArrowLeftRightIcon,
+  BotIcon,
+  BrainIcon,
+  CalendarClockIcon,
+  CircleDashedIcon,
+  CodeXmlIcon,
+  DatabaseIcon,
+  GitForkIcon,
+  MergeIcon,
+  OctagonXIcon,
+  PlayIcon,
+  RepeatIcon,
+  SlidersHorizontalIcon,
+  SplitIcon,
+  SquareIcon,
+  TimerIcon,
+  WrenchIcon,
+} from "lucide-react";
 import { memo, useEffect } from "react";
 import { getModelInfo } from "@/lib/agents/models";
 import { HANDLES } from "@/lib/agents/schema";
 import { getToolCatalogEntry } from "@/lib/tools/catalog";
 import { cn } from "@/lib/utils";
-import type { AgentFlowNode, EndFlowNode, RouterFlowNode, StartFlowNode, ToolFlowNode } from "../flow-types";
+import type {
+  AgentFlowNode,
+  CodeFlowNode,
+  DatetimeFlowNode,
+  EndFlowNode,
+  IfFlowNode,
+  LoopFlowNode,
+  MergeFlowNode,
+  NoopFlowNode,
+  RouterFlowNode,
+  SetFlowNode,
+  StartFlowNode,
+  StopFlowNode,
+  SwitchFlowNode,
+  ToolFlowNode,
+  WaitFlowNode,
+} from "../flow-types";
 import { toolIcon } from "../tool-icons";
 import { BaseNode, HandleLabel } from "./base-node";
 
@@ -140,10 +174,211 @@ export const EndNode = memo(function EndNode({ id, data, selected }: NodeProps<E
   );
 });
 
+/* — Logic blocks (Batch 1) — */
+
+/** Right-side branch rows with one source handle each (If, Switch, Loop). */
+function BranchRows({ rows, handleClassName }: { rows: { id: string; label: string; muted?: boolean }[]; handleClassName?: string }) {
+  return (
+    <div className="grid border-t py-1">
+      {rows.map((row) => (
+        <div key={row.id} className="relative flex items-center justify-end px-3 py-1.5">
+          <span className={cn("truncate text-xs", row.muted && "text-muted-foreground italic")}>{row.label}</span>
+          <Handle type="source" position={Position.Right} id={row.id} className={handleClassName} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export const IfNode = memo(function IfNode({ id, data, selected }: NodeProps<IfFlowNode>) {
+  return (
+    <BaseNode id={id} kind="if" icon={SplitIcon} title={data.label} subtitle="If · Condition" selected={selected} className="w-56">
+      <Handle type="target" position={Position.Left} id={HANDLES.in} />
+      <BranchRows
+        rows={[
+          { id: HANDLES.trueBranch, label: "True" },
+          { id: HANDLES.falseBranch, label: "False" },
+        ]}
+        handleClassName="border-violet-500/70!"
+      />
+    </BaseNode>
+  );
+});
+
+export const SwitchNode = memo(function SwitchNode({ id, data, selected }: NodeProps<SwitchFlowNode>) {
+  const updateNodeInternals = useUpdateNodeInternals();
+  const caseKey = data.cases.map((c) => c.id).join("|");
+  useEffect(() => updateNodeInternals(id), [id, caseKey, updateNodeInternals]);
+
+  return (
+    <BaseNode id={id} kind="switch" icon={ArrowLeftRightIcon} title={data.label} subtitle="Switch · Rules" selected={selected} className="w-56">
+      <Handle type="target" position={Position.Left} id={HANDLES.in} />
+      <BranchRows
+        rows={[
+          ...data.cases.map((c) => ({ id: c.id, label: c.label })),
+          { id: HANDLES.defaultRoute, label: "Default", muted: true },
+        ]}
+        handleClassName="border-indigo-500/70!"
+      />
+    </BaseNode>
+  );
+});
+
+export const LoopNode = memo(function LoopNode({ id, data, selected }: NodeProps<LoopFlowNode>) {
+  return (
+    <BaseNode id={id} kind="loop" icon={RepeatIcon} title={data.label} subtitle="Loop · Each line" selected={selected} className="w-56">
+      <Handle type="target" position={Position.Left} id={HANDLES.in} />
+      <BranchRows
+        rows={[
+          { id: HANDLES.loopBody, label: "Loop" },
+          { id: HANDLES.loopDone, label: "Done", muted: true },
+        ]}
+        handleClassName="border-cyan-500/70!"
+      />
+    </BaseNode>
+  );
+});
+
+/** One-line summary body for the simple pass-through logic blocks. */
+function SimpleLogicNode({
+  id,
+  kind,
+  icon,
+  title,
+  subtitle,
+  summary,
+  selected,
+  width = "w-52",
+  noOut = false,
+}: {
+  id: string;
+  kind: "set" | "code" | "wait" | "datetime" | "merge" | "noop" | "stop";
+  icon: typeof TimerIcon;
+  title: string;
+  subtitle: string;
+  summary?: string;
+  selected?: boolean;
+  width?: string;
+  noOut?: boolean;
+}) {
+  return (
+    <BaseNode id={id} kind={kind} icon={icon} title={title} subtitle={subtitle} selected={selected} className={width}>
+      <Handle type="target" position={Position.Left} id={HANDLES.in} />
+      {summary && (
+        <div className="border-t px-3 py-2">
+          <p className="truncate text-[11px] text-muted-foreground">{summary}</p>
+        </div>
+      )}
+      {!noOut && <Handle type="source" position={Position.Right} id={HANDLES.out} />}
+    </BaseNode>
+  );
+}
+
+export const SetNode = memo(function SetNode({ id, data, selected }: NodeProps<SetFlowNode>) {
+  return (
+    <SimpleLogicNode
+      id={id}
+      kind="set"
+      icon={SlidersHorizontalIcon}
+      title={data.label}
+      subtitle="Set · Values"
+      summary={data.fields.map((f) => f.name).join(", ") || "No values"}
+      selected={selected}
+    />
+  );
+});
+
+export const CodeNode = memo(function CodeNode({ id, data, selected }: NodeProps<CodeFlowNode>) {
+  const firstLine = data.code.split("\n").find((l) => l.trim() && !l.trim().startsWith("//"))?.trim();
+  return (
+    <SimpleLogicNode
+      id={id}
+      kind="code"
+      icon={CodeXmlIcon}
+      title={data.label}
+      subtitle="Code · JavaScript"
+      summary={firstLine ?? "JavaScript"}
+      selected={selected}
+    />
+  );
+});
+
+export const WaitNode = memo(function WaitNode({ id, data, selected }: NodeProps<WaitFlowNode>) {
+  return (
+    <SimpleLogicNode
+      id={id}
+      kind="wait"
+      icon={TimerIcon}
+      title={data.label}
+      subtitle="Wait · Pause"
+      summary={`Pause for ${data.seconds} second${data.seconds === 1 ? "" : "s"}`}
+      selected={selected}
+      width="w-48"
+    />
+  );
+});
+
+const DATETIME_SUMMARY: Record<DatetimeFlowNode["data"]["operation"], string> = {
+  now: "Current date & time",
+  format: "Reformat the date in the text",
+  add: "Add time to the date",
+  subtract: "Subtract time from the date",
+};
+
+export const DatetimeNode = memo(function DatetimeNode({ id, data, selected }: NodeProps<DatetimeFlowNode>) {
+  return (
+    <SimpleLogicNode
+      id={id}
+      kind="datetime"
+      icon={CalendarClockIcon}
+      title={data.label}
+      subtitle="Date & Time"
+      summary={DATETIME_SUMMARY[data.operation]}
+      selected={selected}
+    />
+  );
+});
+
+export const MergeNode = memo(function MergeNode({ id, data, selected }: NodeProps<MergeFlowNode>) {
+  return <SimpleLogicNode id={id} kind="merge" icon={MergeIcon} title={data.label} subtitle="Merge · Join paths" selected={selected} width="w-44" />;
+});
+
+export const NoopNode = memo(function NoopNode({ id, data, selected }: NodeProps<NoopFlowNode>) {
+  return (
+    <SimpleLogicNode id={id} kind="noop" icon={CircleDashedIcon} title={data.label} subtitle="No operation" selected={selected} width="w-44" />
+  );
+});
+
+export const StopNode = memo(function StopNode({ id, data, selected }: NodeProps<StopFlowNode>) {
+  return (
+    <SimpleLogicNode
+      id={id}
+      kind="stop"
+      icon={OctagonXIcon}
+      title={data.label}
+      subtitle={data.failRun ? "Stop · As error" : "Stop · Ends run"}
+      summary={data.message || "Ends the run here"}
+      selected={selected}
+      width="w-48"
+      noOut
+    />
+  );
+});
+
 export const nodeTypes = {
   start: StartNode,
   agent: AgentNode,
   tool: ToolNode,
   router: RouterNode,
   end: EndNode,
+  if: IfNode,
+  switch: SwitchNode,
+  set: SetNode,
+  code: CodeNode,
+  wait: WaitNode,
+  loop: LoopNode,
+  datetime: DatetimeNode,
+  merge: MergeNode,
+  noop: NoopNode,
+  stop: StopNode,
 };

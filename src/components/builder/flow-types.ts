@@ -3,12 +3,22 @@ import {
   agentGraphSchema,
   type AgentGraph,
   type AgentNodeData,
+  type CodeNodeData,
+  type DatetimeNodeData,
   type EndNodeData,
   type GraphSettings,
+  type IfNodeData,
+  type LoopNodeData,
+  type MergeNodeData,
   type NodeKind,
+  type NoopNodeData,
   type RouterNodeData,
+  type SetNodeData,
   type StartNodeData,
+  type StopNodeData,
+  type SwitchNodeData,
   type ToolNodeData,
+  type WaitNodeData,
 } from "@/lib/agents/schema";
 
 /** React Flow node types, one per canvas node kind. */
@@ -17,7 +27,32 @@ export type AgentFlowNode = Node<AgentNodeData, "agent">;
 export type ToolFlowNode = Node<ToolNodeData, "tool">;
 export type RouterFlowNode = Node<RouterNodeData, "router">;
 export type EndFlowNode = Node<EndNodeData, "end">;
-export type FlowNode = StartFlowNode | AgentFlowNode | ToolFlowNode | RouterFlowNode | EndFlowNode;
+export type IfFlowNode = Node<IfNodeData, "if">;
+export type SwitchFlowNode = Node<SwitchNodeData, "switch">;
+export type SetFlowNode = Node<SetNodeData, "set">;
+export type CodeFlowNode = Node<CodeNodeData, "code">;
+export type WaitFlowNode = Node<WaitNodeData, "wait">;
+export type LoopFlowNode = Node<LoopNodeData, "loop">;
+export type DatetimeFlowNode = Node<DatetimeNodeData, "datetime">;
+export type MergeFlowNode = Node<MergeNodeData, "merge">;
+export type NoopFlowNode = Node<NoopNodeData, "noop">;
+export type StopFlowNode = Node<StopNodeData, "stop">;
+export type FlowNode =
+  | StartFlowNode
+  | AgentFlowNode
+  | ToolFlowNode
+  | RouterFlowNode
+  | EndFlowNode
+  | IfFlowNode
+  | SwitchFlowNode
+  | SetFlowNode
+  | CodeFlowNode
+  | WaitFlowNode
+  | LoopFlowNode
+  | DatetimeFlowNode
+  | MergeFlowNode
+  | NoopFlowNode
+  | StopFlowNode;
 export type FlowEdge = Edge;
 /** Drag-and-drop payload from the palette. */
 export const DND_MIME = "application/x-builderai-node";
@@ -81,6 +116,16 @@ const NODE_SIZE: Record<NodeKind, { width: number; height: number }> = {
   tool: { width: 208, height: 96 },
   router: { width: 224, height: 150 },
   end: { width: 160, height: 56 },
+  if: { width: 224, height: 130 },
+  switch: { width: 224, height: 150 },
+  set: { width: 208, height: 96 },
+  code: { width: 208, height: 96 },
+  wait: { width: 192, height: 80 },
+  loop: { width: 224, height: 130 },
+  datetime: { width: 208, height: 96 },
+  merge: { width: 176, height: 64 },
+  noop: { width: 176, height: 64 },
+  stop: { width: 192, height: 80 },
 };
 
 /**

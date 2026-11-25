@@ -32,6 +32,8 @@ export type RunEvent =
   | { type: "error"; message: string }
   /** The run ended early: the user pressed Stop (or disconnected), or it hit the time limit. Not an error. */
   | { type: "stopped"; reason: "user" | "timeout"; message: string }
-  | { type: "done"; output: string; conversationId: string; messageId?: string };
+  | { type: "done"; output: string; conversationId: string; messageId?: string }
+  /** Final event of a workflow run (canvas Run button): no chat, just the result. */
+  | { type: "workflow_done"; runId: string; ok: boolean; output: string; creditsUsed: number };
 
 export type RunEventType = RunEvent["type"];

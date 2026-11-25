@@ -13,6 +13,16 @@ export const NODE_ACCENTS: Record<NodeKind, { tile: string; ring: string; label:
   tool: { tile: "bg-amber-500/12 text-amber-600 dark:text-amber-400", ring: "border-amber-500/40", label: "Tool" },
   router: { tile: "bg-sky-500/12 text-sky-600 dark:text-sky-400", ring: "border-sky-500/40", label: "Router" },
   end: { tile: "bg-rose-500/12 text-rose-600 dark:text-rose-400", ring: "border-rose-500/40", label: "End" },
+  if: { tile: "bg-violet-500/12 text-violet-600 dark:text-violet-400", ring: "border-violet-500/40", label: "If" },
+  switch: { tile: "bg-indigo-500/12 text-indigo-600 dark:text-indigo-400", ring: "border-indigo-500/40", label: "Switch" },
+  set: { tile: "bg-teal-500/12 text-teal-600 dark:text-teal-400", ring: "border-teal-500/40", label: "Set" },
+  code: { tile: "bg-zinc-500/15 text-zinc-600 dark:text-zinc-300", ring: "border-zinc-500/40", label: "Code" },
+  wait: { tile: "bg-orange-500/12 text-orange-600 dark:text-orange-400", ring: "border-orange-500/40", label: "Wait" },
+  loop: { tile: "bg-cyan-500/12 text-cyan-600 dark:text-cyan-400", ring: "border-cyan-500/40", label: "Loop" },
+  datetime: { tile: "bg-yellow-500/15 text-yellow-700 dark:text-yellow-400", ring: "border-yellow-500/40", label: "Date & Time" },
+  merge: { tile: "bg-green-500/12 text-green-600 dark:text-green-400", ring: "border-green-500/40", label: "Merge" },
+  noop: { tile: "bg-muted text-muted-foreground", ring: "border-muted-foreground/40", label: "No operation" },
+  stop: { tile: "bg-red-500/12 text-red-600 dark:text-red-400", ring: "border-red-500/40", label: "Stop" },
 };
 
 interface BaseNodeProps {

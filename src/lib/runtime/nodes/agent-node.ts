@@ -155,12 +155,15 @@ export function toolBlocksToText(thread: Thread): Thread {
 
 /** The user turn this agent responds to, including the previous agent's output in multi-agent flows. */
 function buildUserTurn(state: RunStateType, spec: AgentNodeSpec): Anthropic.Beta.BetaMessageParam {
+  // A logic block (Set, Code, Loop…) may have rewritten the working text:
+  // the agent then answers that text instead of the original message.
+  const baseText = state.text || state.input;
   const previous = state.lastAgentId ? spec.ctx.agentLabels[state.lastAgentId] : null;
-  if (!previous || !state.lastOutput) return { role: "user", content: state.input };
+  if (!previous || !state.lastOutput) return { role: "user", content: baseText };
   return {
     role: "user",
     content: [
-      { type: "text", text: state.input },
+      { type: "text", text: baseText },
       {
         type: "text",
         text:

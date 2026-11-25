@@ -158,6 +158,98 @@ export function validateGraph(graph: AgentGraph): GraphIssue[] {
       }
       case "end":
         break;
+      case "if": {
+        for (const handle of [HANDLES.trueBranch, HANDLES.falseBranch]) {
+          const out = edgesFrom(graph, node.id, handle);
+          if (out.length > 1) {
+            issues.push({
+              level: "error",
+              message: `If "${node.data.label}" has more than one connection on its ${handle === HANDLES.trueBranch ? "True" : "False"} path.`,
+              nodeId: node.id,
+            });
+          }
+        }
+        const unconnected = [
+          ...(edgesFrom(graph, node.id, HANDLES.trueBranch).length === 0 ? ["True"] : []),
+          ...(edgesFrom(graph, node.id, HANDLES.falseBranch).length === 0 ? ["False"] : []),
+        ];
+        if (unconnected.length > 0) {
+          issues.push({
+            level: "warning",
+            message: `The ${unconnected.join(" and ")} path of If "${node.data.label}" isn't connected and will end the run there.`,
+            nodeId: node.id,
+          });
+        }
+        break;
+      }
+      case "switch": {
+        const caseIds = node.data.cases.map((c) => c.id);
+        if (new Set(caseIds).size !== caseIds.length) {
+          issues.push({ level: "error", message: `Switch "${node.data.label}" has duplicate case ids.`, nodeId: node.id });
+        }
+        for (const handle of [...caseIds, HANDLES.defaultRoute]) {
+          if (edgesFrom(graph, node.id, handle).length > 1) {
+            issues.push({
+              level: "error",
+              message: `Switch "${node.data.label}" has more than one connection on a single case.`,
+              nodeId: node.id,
+            });
+          }
+        }
+        const unconnected = [
+          ...node.data.cases.filter((c) => edgesFrom(graph, node.id, c.id).length === 0).map((c) => c.label),
+          ...(edgesFrom(graph, node.id, HANDLES.defaultRoute).length === 0 ? ["Default"] : []),
+        ];
+        if (unconnected.length > 0) {
+          issues.push({
+            level: "warning",
+            message: `Case${unconnected.length > 1 ? "s" : ""} ${unconnected.map((l) => `"${l}"`).join(", ")} on Switch "${node.data.label}" ${unconnected.length > 1 ? "aren't" : "isn't"} connected and will end the run there.`,
+            nodeId: node.id,
+          });
+        }
+        break;
+      }
+      case "loop": {
+        if (edgesFrom(graph, node.id, HANDLES.loopBody).length === 0) {
+          issues.push({
+            level: "error",
+            message: `Loop "${node.data.label}" has nothing on its Loop path. Connect it to the steps that run for each item, and wire the last step back into the Loop.`,
+            nodeId: node.id,
+          });
+        }
+        if (edgesFrom(graph, node.id, HANDLES.loopBody).length > 1) {
+          issues.push({
+            level: "error",
+            message: `Loop "${node.data.label}" has more than one connection on its Loop path.`,
+            nodeId: node.id,
+          });
+        }
+        if (edgesFrom(graph, node.id, HANDLES.loopDone).length === 0) {
+          issues.push({
+            level: "warning",
+            message: `The Done path of Loop "${node.data.label}" isn't connected; the run will end after the last item.`,
+            nodeId: node.id,
+          });
+        }
+        break;
+      }
+      case "set":
+      case "code":
+      case "wait":
+      case "datetime":
+      case "merge":
+      case "noop": {
+        if (edgesFrom(graph, node.id, HANDLES.out).length > 1) {
+          issues.push({
+            level: "error",
+            message: `"${node.data.label}" has more than one next step. Use a Router, If or Switch to branch.`,
+            nodeId: node.id,
+          });
+        }
+        break;
+      }
+      case "stop":
+        break;
     }
   }
 
@@ -175,14 +267,17 @@ export function validateGraph(graph: AgentGraph): GraphIssue[] {
       }
     }
     for (const node of graph.nodes) {
-      if ((node.type === "agent" || node.type === "router") && !reachable.has(node.id)) {
+      if (node.type !== "start" && node.type !== "tool" && !reachable.has(node.id)) {
         issues.push({ level: "warning", message: `"${node.data.label}" can't be reached from Start.`, nodeId: node.id });
       }
     }
   }
 
-  if (!graph.nodes.some((n) => n.type === "agent")) {
-    issues.push({ level: "error", message: "Add at least one Agent node." });
+  // A flow needs at least one step that does something: an Agent, or a
+  // logic block (a pure-logic flow returns the last step's text).
+  const hasWorker = graph.nodes.some((n) => n.type !== "start" && n.type !== "end" && n.type !== "tool");
+  if (!hasWorker) {
+    issues.push({ level: "error", message: "Add at least one Agent or logic step." });
   }
 
   return issues;

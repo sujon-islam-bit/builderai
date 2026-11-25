@@ -61,6 +61,7 @@ import {
 import { NodePalette } from "./node-palette";
 import { nodeTypes } from "./nodes/flow-nodes";
 import { setUnsavedChanges } from "./unsaved-changes";
+import { WorkflowRunDialog } from "./workflow-run-dialog";
 
 interface AgentBuilderProps {
   agent: { id: string; name: string; description: string };
@@ -73,6 +74,16 @@ const MINIMAP_COLORS: Record<string, string> = {
   tool: "#f59e0b",
   router: "#0ea5e9",
   end: "#f43f5e",
+  if: "#8b5cf6",
+  switch: "#6366f1",
+  set: "#14b8a6",
+  code: "#71717a",
+  wait: "#f97316",
+  loop: "#06b6d4",
+  datetime: "#eab308",
+  merge: "#22c55e",
+  noop: "#a1a1aa",
+  stop: "#ef4444",
 };
 
 /** For useSyncExternalStore: a "store" that never changes, used only to tell hydration
@@ -101,6 +112,7 @@ function BuilderInner({ agent, initialGraph }: AgentBuilderProps) {
   const [pane, setPane] = useState<"chat" | "flow">("flow");
   const [renameOpen, setRenameOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [workflowRunOpen, setWorkflowRunOpen] = useState(false);
   const [nodeStatus, setNodeStatus] = useState<Record<string, NodeRunStatus>>({});
   const [traversed, setTraversed] = useState<Set<string>>(() => new Set());
   const [saving, setSaving] = useState(false);
@@ -295,7 +307,7 @@ function BuilderInner({ agent, initialGraph }: AgentBuilderProps) {
     const source = nodesRef.current.find((n) => n.id === connection.source);
     const target = nodesRef.current.find((n) => n.id === connection.target);
     if (!source || !target || source.id === target.id) return false;
-    if (source.type === "tool" || target.type === "start" || source.type === "end") return false;
+    if (source.type === "tool" || source.type === "stop" || target.type === "start" || source.type === "end") return false;
     const toTool = target.type === "tool";
     return connection.sourceHandle === HANDLES.tools ? toTool : !toTool;
   }, []);
@@ -420,6 +432,15 @@ function BuilderInner({ agent, initialGraph }: AgentBuilderProps) {
           edge.sourceHandle === HANDLES.defaultRoute
             ? "Default"
             : source.data.routes.find((r) => r.id === edge.sourceHandle)?.label;
+      } else if (source?.type === "if") {
+        label = edge.sourceHandle === HANDLES.trueBranch ? "True" : edge.sourceHandle === HANDLES.falseBranch ? "False" : undefined;
+      } else if (source?.type === "switch") {
+        label =
+          edge.sourceHandle === HANDLES.defaultRoute
+            ? "Default"
+            : source.data.cases.find((c) => c.id === edge.sourceHandle)?.label;
+      } else if (source?.type === "loop") {
+        label = edge.sourceHandle === HANDLES.loopBody ? "Loop" : edge.sourceHandle === HANDLES.loopDone ? "Done" : undefined;
       }
       return {
         ...edge,
@@ -512,6 +533,7 @@ function BuilderInner({ agent, initialGraph }: AgentBuilderProps) {
               issues={issues}
               panelOpen={panelOpen}
               onRename={() => setRenameOpen(true)}
+              onRunWorkflow={() => setWorkflowRunOpen(true)}
               onSave={save}
               onFitView={() => fitView({ padding: 0.2, duration: 300 })}
               onShowIssues={() => {
@@ -614,6 +636,14 @@ function BuilderInner({ agent, initialGraph }: AgentBuilderProps) {
         open={renameOpen}
         onOpenChange={setRenameOpen}
         onRenamed={(values) => setMeta(values)}
+      />
+      <WorkflowRunDialog
+        open={workflowRunOpen}
+        onOpenChange={setWorkflowRunOpen}
+        agentId={agent.id}
+        getGraph={getGraph}
+        blockingError={blockingError}
+        onEvents={onRunEvents}
       />
     </BuilderContext>
   );

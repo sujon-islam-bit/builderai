@@ -9,6 +9,7 @@ import {
   MaximizeIcon,
   PanelRightCloseIcon,
   PanelRightOpenIcon,
+  PlayIcon,
   SaveIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -28,6 +29,7 @@ interface BuilderTopbarProps {
   issues: GraphIssue[];
   panelOpen: boolean;
   onRename: () => void;
+  onRunWorkflow: () => void;
   onSave: () => void;
   onFitView: () => void;
   onShowIssues: () => void;
@@ -112,6 +114,9 @@ export function BuilderTopbar(props: BuilderTopbarProps) {
           <TooltipContent>Fit to screen</TooltipContent>
         </Tooltip>
         <ThemeToggle size="icon-sm" />
+        <Button size="sm" variant="secondary" onClick={props.onRunWorkflow}>
+          <PlayIcon /> Run
+        </Button>
         <Button size="sm" onClick={props.onSave} disabled={!props.dirty || props.saving}>
           {props.saving ? <Loader2Icon className="animate-spin" /> : <SaveIcon />} Save
         </Button>

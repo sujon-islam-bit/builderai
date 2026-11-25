@@ -48,7 +48,32 @@ export const RunState = Annotation.Root({
 
   /** The most recent agent's final text (what the next step and the user see) */
   lastOutput: Annotation<string>({ reducer: (_, next) => next, default: () => "" }),
-  lastAgentId: Annotation<string | null>({ reducer: (_, next) => next, default: () => null })
+  lastAgentId: Annotation<string | null>({ reducer: (_, next) => next, default: () => null }),
+
+  /* — Logic blocks (Batch 1) — */
+
+  /** The working text logic blocks read and rewrite. Empty = not set yet;
+   * readers fall back to the run's input. Agent steps read this as their
+   * message when a logic block set it. */
+  text: Annotation<string>({ reducer: (_, next) => next, default: () => "" }),
+
+  /** Named values set by Set blocks, readable via {{name}} templates */
+  vars: Annotation<Record<string, string>>({ reducer: merge, default: () => ({}) }),
+
+  /** Branch handle chosen by each If / Switch / Loop node */
+  branchChoice: Annotation<Record<string, string>>({ reducer: merge, default: () => ({}) }),
+
+  /** Loop progress per loop node: the items and which one is current */
+  loopState: Annotation<Record<string, { items: string[]; index: number }>>({
+    reducer: merge,
+    default: () => ({}),
+  }),
+
+  /** Set by a Stop block: the run ends here, with this outcome */
+  halted: Annotation<{ nodeId: string; message: string; fail: boolean } | null>({
+    reducer: (_, next) => next,
+    default: () => null,
+  }),
 });
 
 export type RunStateType = typeof RunState.State;

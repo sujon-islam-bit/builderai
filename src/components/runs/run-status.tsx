@@ -28,6 +28,7 @@ const TRIGGERS: Record<string, string> = {
   builder: "Builder test",
   assistant: "Assistant",
   schedule: "Scheduled",
+  workflow: "Workflow run",
 };
 
 export function triggerLabel(trigger: string) {

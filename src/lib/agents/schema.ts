@@ -20,6 +20,14 @@ export const HANDLES = {
   tools: "tools",
   /** Router fallback branch */
   defaultRoute: "default",
+  /** If node: condition matched */
+  trueBranch: "true",
+  /** If node: condition did not match */
+  falseBranch: "false",
+  /** Loop node: run the body once per item */
+  loopBody: "loop",
+  /** Loop node: all items done, continue here */
+  loopDone: "done",
 } as const;
 
 const label = z.string().trim().min(1, "Label is required").max(80);
@@ -78,6 +86,107 @@ export const routerNodeDataSchema = z.object({
 
 export const endNodeDataSchema = z.object({ label });
 
+/* — Logic blocks (customization Batch 1, 2026-11-25) —
+   Plain-data steps that run without an AI call. They work on the run's
+   "working text" (starting as the user's message, then whatever the last
+   step produced) plus named variables set by the Set block. Templates in
+   Set/Code values can read {{input}}, {{text}}, {{lastOutput}} and
+   {{variableName}}. */
+
+export const conditionOperatorSchema = z.enum([
+  "contains",
+  "not_contains",
+  "equals",
+  "not_equals",
+  "starts_with",
+  "ends_with",
+  "is_empty",
+  "is_not_empty",
+  "greater_than",
+  "less_than",
+]);
+export type ConditionOperator = z.infer<typeof conditionOperatorSchema>;
+
+/** Where a condition or loop reads its text from. */
+export const textSourceSchema = z.enum(["text", "input", "last_output", "var"]);
+export type TextSource = z.infer<typeof textSourceSchema>;
+
+export const ifNodeDataSchema = z.object({
+  label,
+  source: textSourceSchema.default("text"),
+  /** Used when source is "var" */
+  varName: z.string().max(60).default(""),
+  operator: conditionOperatorSchema.default("contains"),
+  value: z.string().max(2000).default(""),
+});
+
+export const switchCaseSchema = z.object({
+  id: z.string().regex(/^[a-z0-9_-]{1,40}$/),
+  label: z.string().trim().min(1).max(60),
+  operator: conditionOperatorSchema.default("contains"),
+  value: z.string().max(2000).default(""),
+});
+
+export const switchNodeDataSchema = z.object({
+  label,
+  source: textSourceSchema.default("text"),
+  varName: z.string().max(60).default(""),
+  cases: z.array(switchCaseSchema).min(1).max(8),
+});
+
+export const setFieldSchema = z.object({
+  name: z
+    .string()
+    .regex(/^[a-zA-Z_][a-zA-Z0-9_]*$/, "Start with a letter or _, then letters, numbers or _")
+    .max(60),
+  value: z.string().max(4000).default(""),
+});
+
+export const setNodeDataSchema = z.object({
+  label,
+  fields: z.array(setFieldSchema).min(1).max(10),
+  /** When set, the working text becomes this (templates allowed) */
+  outputTemplate: z.string().max(4000).default(""),
+});
+
+export const codeNodeDataSchema = z.object({
+  label,
+  /** JavaScript run in a small sandbox: `input`, `text`, `vars` are available; return the new text. */
+  code: z.string().max(20_000).default(""),
+});
+
+export const waitNodeDataSchema = z.object({
+  label,
+  seconds: z.number().int().min(1).max(120).default(5),
+});
+
+export const loopNodeDataSchema = z.object({
+  label,
+  source: z.enum(["text", "input", "last_output"]).default("text"),
+  /** Safety cap: at most this many lines are processed */
+  maxItems: z.number().int().min(1).max(10).default(10),
+});
+
+export const datetimeNodeDataSchema = z.object({
+  label,
+  operation: z.enum(["now", "format", "add", "subtract"]).default("now"),
+  amount: z.number().int().min(0).max(100_000).default(0),
+  unit: z.enum(["minutes", "hours", "days", "weeks", "months"]).default("days"),
+  format: z.enum(["iso", "date", "time", "datetime", "readable"]).default("readable"),
+});
+
+export const mergeNodeDataSchema = z.object({ label });
+
+export const noopNodeDataSchema = z.object({ label });
+
+export const stopNodeDataSchema = z.object({
+  label,
+  /** Shown as the run's final text (and as the error when failRun is on) */
+  message: z.string().max(1000).default(""),
+  /** true: the run is recorded as failed; false: it ends as a success */
+  failRun: z.boolean().default(true),
+});
+
 const nodeBase = { id: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/, "Invalid node id"), position };
 
 export const graphNodeSchema = z.discriminatedUnion("type", [
@@ -86,6 +195,16 @@ export const graphNodeSchema = z.discriminatedUnion("type", [
   z.object({ ...nodeBase, type: z.literal("tool"), data: toolNodeDataSchema }),
   z.object({ ...nodeBase, type: z.literal("router"), data: routerNodeDataSchema }),
   z.object({ ...nodeBase, type: z.literal("end"), data: endNodeDataSchema }),
+  z.object({ ...nodeBase, type: z.literal("if"), data: ifNodeDataSchema }),
+  z.object({ ...nodeBase, type: z.literal("switch"), data: switchNodeDataSchema }),
+  z.object({ ...nodeBase, type: z.literal("set"), data: setNodeDataSchema }),
+  z.object({ ...nodeBase, type: z.literal("code"), data: codeNodeDataSchema }),
+  z.object({ ...nodeBase, type: z.literal("wait"), data: waitNodeDataSchema }),
+  z.object({ ...nodeBase, type: z.literal("loop"), data: loopNodeDataSchema }),
+  z.object({ ...nodeBase, type: z.literal("datetime"), data: datetimeNodeDataSchema }),
+  z.object({ ...nodeBase, type: z.literal("merge"), data: mergeNodeDataSchema }),
+  z.object({ ...nodeBase, type: z.literal("noop"), data: noopNodeDataSchema }),
+  z.object({ ...nodeBase, type: z.literal("stop"), data: stopNodeDataSchema }),
 ]);
 
 export const graphEdgeSchema = z.object({
@@ -114,6 +233,18 @@ export type ToolNodeData = z.infer<typeof toolNodeDataSchema>;
 export type RouterNodeData = z.infer<typeof routerNodeDataSchema>;
 export type RouterRoute = z.infer<typeof routeSchema>;
 export type EndNodeData = z.infer<typeof endNodeDataSchema>;
+export type IfNodeData = z.infer<typeof ifNodeDataSchema>;
+export type SwitchNodeData = z.infer<typeof switchNodeDataSchema>;
+export type SwitchCase = z.infer<typeof switchCaseSchema>;
+export type SetNodeData = z.infer<typeof setNodeDataSchema>;
+export type SetField = z.infer<typeof setFieldSchema>;
+export type CodeNodeData = z.infer<typeof codeNodeDataSchema>;
+export type WaitNodeData = z.infer<typeof waitNodeDataSchema>;
+export type LoopNodeData = z.infer<typeof loopNodeDataSchema>;
+export type DatetimeNodeData = z.infer<typeof datetimeNodeDataSchema>;
+export type MergeNodeData = z.infer<typeof mergeNodeDataSchema>;
+export type NoopNodeData = z.infer<typeof noopNodeDataSchema>;
+export type StopNodeData = z.infer<typeof stopNodeDataSchema>;
 export type GraphNode = z.infer<typeof graphNodeSchema>;
 export type GraphEdge = z.infer<typeof graphEdgeSchema>;
 export type GraphSettings = z.infer<typeof graphSettingsSchema>;
@@ -126,6 +257,16 @@ export type NodeDataByKind = {
   tool: ToolNodeData;
   router: RouterNodeData;
   end: EndNodeData;
+  if: IfNodeData;
+  switch: SwitchNodeData;
+  set: SetNodeData;
+  code: CodeNodeData;
+  wait: WaitNodeData;
+  loop: LoopNodeData;
+  datetime: DatetimeNodeData;
+  merge: MergeNodeData;
+  noop: NoopNodeData;
+  stop: StopNodeData;
 };
 
 /**

@@ -117,5 +117,13 @@ export async function* runAgentGraph(options: RunOptions): AsyncGenerator<RunEve
     }
   }
 
+  // A Stop block ended the run early: report its outcome (a designed
+  // failure counts as a failed run, like any other error).
+  const halt = finalState?.halted;
+  if (halt) {
+    if (halt.fail) yield { type: "error", message: halt.message };
+    return { ok: !halt.fail, output: finalState?.lastOutput ?? "" };
+  }
+
   return { ok: true, output: finalState?.lastOutput ?? "" };
 }

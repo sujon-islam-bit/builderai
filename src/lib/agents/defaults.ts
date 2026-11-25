@@ -3,13 +3,23 @@ import { DEFAULT_MODEL } from "./models";
 import type {
   AgentGraph,
   AgentNodeData,
+  CodeNodeData,
+  DatetimeNodeData,
   EndNodeData,
   GraphEdge,
   GraphNode,
+  IfNodeData,
+  LoopNodeData,
+  MergeNodeData,
   NodeKind,
+  NoopNodeData,
   RouterNodeData,
+  SetNodeData,
   StartNodeData,
+  StopNodeData,
+  SwitchNodeData,
   ToolNodeData,
+  WaitNodeData,
 } from "./schema";
 import { HANDLES } from "./schema";
 
@@ -63,6 +73,61 @@ export function defaultEndData(overrides: Partial<EndNodeData> = {}): EndNodeDat
   return { label: "End", ...overrides };
 }
 
+/* — Logic blocks (Batch 1) — */
+
+export function defaultIfData(overrides: Partial<IfNodeData> = {}): IfNodeData {
+  return { label: "If", source: "text", varName: "", operator: "contains", value: "", ...overrides };
+}
+
+export function defaultSwitchData(overrides: Partial<SwitchNodeData> = {}): SwitchNodeData {
+  return {
+    label: "Switch",
+    source: "text",
+    varName: "",
+    cases: [
+      { id: "case_a", label: "Case A", operator: "contains", value: "" },
+      { id: "case_b", label: "Case B", operator: "contains", value: "" },
+    ],
+    ...overrides,
+  };
+}
+
+export function defaultSetData(overrides: Partial<SetNodeData> = {}): SetNodeData {
+  return { label: "Set", fields: [{ name: "result", value: "{{text}}" }], outputTemplate: "", ...overrides };
+}
+
+export function defaultCodeData(overrides: Partial<CodeNodeData> = {}): CodeNodeData {
+  return {
+    label: "Code",
+    code: "// Available: input, text, lastOutput, vars\n// Return the new text for the next step.\nreturn text.toUpperCase();",
+    ...overrides,
+  };
+}
+
+export function defaultWaitData(overrides: Partial<WaitNodeData> = {}): WaitNodeData {
+  return { label: "Wait", seconds: 5, ...overrides };
+}
+
+export function defaultLoopData(overrides: Partial<LoopNodeData> = {}): LoopNodeData {
+  return { label: "Loop", source: "text", maxItems: 10, ...overrides };
+}
+
+export function defaultDatetimeData(overrides: Partial<DatetimeNodeData> = {}): DatetimeNodeData {
+  return { label: "Date & Time", operation: "now", amount: 0, unit: "days", format: "readable", ...overrides };
+}
+
+export function defaultMergeData(overrides: Partial<MergeNodeData> = {}): MergeNodeData {
+  return { label: "Merge", ...overrides };
+}
+
+export function defaultNoopData(overrides: Partial<NoopNodeData> = {}): NoopNodeData {
+  return { label: "No operation", ...overrides };
+}
+
+export function defaultStopData(overrides: Partial<StopNodeData> = {}): StopNodeData {
+  return { label: "Stop", message: "", failRun: true, ...overrides };
+}
+
 /** Build a node of any kind with sensible defaults (used by the palette drop handler). */
 export function createNode(
   kind: NodeKind,
@@ -81,6 +146,26 @@ export function createNode(
       return { id, type: "router", position, data: defaultRouterData() };
     case "end":
       return { id, type: "end", position, data: defaultEndData() };
+    case "if":
+      return { id, type: "if", position, data: defaultIfData() };
+    case "switch":
+      return { id, type: "switch", position, data: defaultSwitchData() };
+    case "set":
+      return { id, type: "set", position, data: defaultSetData() };
+    case "code":
+      return { id, type: "code", position, data: defaultCodeData() };
+    case "wait":
+      return { id, type: "wait", position, data: defaultWaitData() };
+    case "loop":
+      return { id, type: "loop", position, data: defaultLoopData() };
+    case "datetime":
+      return { id, type: "datetime", position, data: defaultDatetimeData() };
+    case "merge":
+      return { id, type: "merge", position, data: defaultMergeData() };
+    case "noop":
+      return { id, type: "noop", position, data: defaultNoopData() };
+    case "stop":
+      return { id, type: "stop", position, data: defaultStopData() };
   }
 }
 

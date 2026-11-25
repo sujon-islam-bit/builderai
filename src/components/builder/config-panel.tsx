@@ -7,6 +7,18 @@ import { HANDLES } from "@/lib/agents/schema";
 import type { GraphIssue } from "@/lib/agents/validate";
 import { AgentConfig } from "./config/agent-config";
 import { GraphSettingsPanel } from "./config/graph-settings";
+import {
+  CodeConfig,
+  DatetimeConfig,
+  IfConfig,
+  LoopConfig,
+  MergeConfig,
+  NoopConfig,
+  SetConfig,
+  StopConfig,
+  SwitchConfig,
+  WaitConfig,
+} from "./config/logic-configs";
 import { RouterConfig } from "./config/router-config";
 import { EndConfig, StartConfig } from "./config/simple-configs";
 import { ToolConfig } from "./config/tool-config";
@@ -80,6 +92,44 @@ export function ConfigPanel(props: ConfigPanelProps) {
       break;
     case "end":
       body = <EndConfig data={selected.data} onChange={update} />;
+      break;
+    case "if":
+      body = <IfConfig data={selected.data} onChange={update} />;
+      break;
+    case "switch":
+      body = (
+        <SwitchConfig
+          data={selected.data}
+          onChange={update}
+          onCaseRemoved={(caseId) =>
+            props.onRemoveEdges((e) => e.source === selected.id && e.sourceHandle === caseId)
+          }
+        />
+      );
+      break;
+    case "set":
+      body = <SetConfig data={selected.data} onChange={update} />;
+      break;
+    case "code":
+      body = <CodeConfig data={selected.data} onChange={update} />;
+      break;
+    case "wait":
+      body = <WaitConfig data={selected.data} onChange={update} />;
+      break;
+    case "loop":
+      body = <LoopConfig data={selected.data} onChange={update} />;
+      break;
+    case "datetime":
+      body = <DatetimeConfig data={selected.data} onChange={update} />;
+      break;
+    case "merge":
+      body = <MergeConfig data={selected.data} onChange={update} />;
+      break;
+    case "noop":
+      body = <NoopConfig data={selected.data} onChange={update} />;
+      break;
+    case "stop":
+      body = <StopConfig data={selected.data} onChange={update} />;
       break;
   }
 
