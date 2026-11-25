@@ -1,55 +1,47 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { WorkflowBoard } from "@/components/dashboard/workflow-board";
-import { HomeTabs } from "@/components/home/home-tabs";
+import { OverviewHeader } from "@/components/home/overview-header";
+import { WorkflowsHome } from "@/components/home/workflows-home";
 import { Skeleton } from "@/components/ui/skeleton";
 import { listAgentsForUser } from "@/lib/agents/data";
-import { prisma } from "@/lib/prisma";
+import { listPublishedTemplates } from "@/lib/agents/all-templates";
+import { listProjects } from "@/lib/actions/projects";
 import { requireUser } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Overview" };
 
-/** Session + database reads stream in behind Suspense. */
-async function Agents() {
+/**
+ * The Overview (n8n's Home): heading, the stats strip and six tabs, with
+ * the Workflows tab active — every workflow the user has access to,
+ * across Personal and all projects.
+ */
+async function WorkflowsData() {
   const user = await requireUser();
-  const [agents, row] = await Promise.all([
+  const [agents, templates, projects] = await Promise.all([
     listAgentsForUser(user.id),
-    prisma.user.findUnique({ where: { id: user.id }, select: { plan: true, stripeCustomerId: true } }),
+    listPublishedTemplates(),
+    listProjects(),
   ]);
   return (
-    <WorkflowBoard
-      agents={agents.filter((a) => !a.archived)}
-      mode="overview"
-      billing={{ plan: row?.plan === "pro" ? "pro" : "free", portal: Boolean(row?.stripeCustomerId) }}
+    <WorkflowsHome
+      agents={agents}
+      templateCount={templates.length}
+      projects={projects}
+      sectionLabel="All workflows"
+      credentialsHref="/dashboard/credentials"
+      embedded
     />
-  );
-}
-
-function AgentsSkeleton() {
-  return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6" aria-busy="true" aria-label="Loading agents">
-      <Skeleton className="h-8 w-36" />
-      <Skeleton className="mt-2 h-4 w-48" />
-      <Skeleton className="mt-6 h-16 w-full rounded-2xl" />
-      <div className="mt-6 flex gap-6 border-b pb-2">
-        <Skeleton className="h-4 w-24" />
-        <Skeleton className="h-4 w-20" />
-      </div>
-      <div className="mt-4 grid gap-2">
-        {Array.from({ length: 8 }, (_, i) => (
-          <Skeleton key={i} className="h-12 w-full rounded-lg" />
-        ))}
-      </div>
-    </div>
   );
 }
 
 export default function DashboardPage() {
   return (
     <>
-      <HomeTabs />
-      <Suspense fallback={<AgentsSkeleton />}>
-        <Agents />
+      <Suspense fallback={<Skeleton className="m-6 h-40 rounded-xl" />}>
+        <OverviewHeader active="workflows" />
+      </Suspense>
+      <Suspense fallback={<Skeleton className="m-6 h-80 rounded-xl" />}>
+        <WorkflowsData />
       </Suspense>
     </>
   );

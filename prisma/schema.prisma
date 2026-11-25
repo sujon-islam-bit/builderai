@@ -46,6 +46,8 @@ model User {
   builderChats  BuilderChat[]
   credentials   Credential[]
   projects      Project[]
+  variables     Variable[]
+  dataTables    DataTable[]
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
   sessions      Session[]
@@ -421,9 +423,62 @@ model Project {
   isDefault   Boolean      @default(false)
   agents      Agent[]
   credentials Credential[]
+  variables   Variable[]
+  dataTables  DataTable[]
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
 
   @@index([userId])
   @@map("project")
+}
+
+/// A named value the user can reference across workflows (n8n Variables).
+/// Scope: "global" (everywhere), "personal" (the Personal space), or
+/// "project" (one project space, projectId set).
+model Variable {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scope     String   @default("personal")
+  projectId String?
+  project   Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  key       String
+  value     String   @default("") @db.Text
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, scope])
+  @@map("variable")
+}
+
+/// A user data table (n8n Data tables): named columns plus rows of cells,
+/// used to persist run results and share data between workflows.
+model DataTable {
+  id        String         @id @default(cuid())
+  userId    String
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  projectId String?
+  project   Project?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  name      String
+  /// Column definitions: [{ "name": string, "type": "string" | "number" | "boolean" | "date" }]
+  columns   Json
+  rows      DataTableRow[]
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  @@index([userId])
+  @@map("data_table")
+}
+
+model DataTableRow {
+  id        String    @id @default(cuid())
+  tableId   String
+  table     DataTable @relation(fields: [tableId], references: [id], onDelete: Cascade)
+  /// Cell values keyed by column name.
+  data      Json
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([tableId, createdAt])
+  @@map("data_table_row")
 }

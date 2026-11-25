@@ -96,9 +96,11 @@ export function AppSidebar({ flush = false }: { flush?: boolean }) {
   }, []);
 
   // Navigating from the drawer closes it, so the page isn't left covered.
+  // Query-only navigations count too (opening a chat from the Chats list
+  // only changes ?c=, not the pathname).
   useEffect(() => {
     if (wide === false) setCollapsed(true);
-  }, [pathname, wide]);
+  }, [pathname, search, wide]);
 
   const [info, setInfo] = useState<SidebarInfo | null>(null);
   useEffect(() => {

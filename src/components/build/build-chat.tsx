@@ -19,7 +19,7 @@ import {
   Volume2Icon,
 } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -34,7 +34,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
-import { deleteBuilderChat, renameBuilderChat } from "@/lib/actions/build-chat";
+import { deleteBuilderChat, getBuilderChat, renameBuilderChat } from "@/lib/actions/build-chat";
 import { cn } from "@/lib/utils";
 
 export interface BuildChatSummary {
@@ -218,21 +218,57 @@ export function BuildChat({
     if (saved === "auto" || saved === "ask") setApprovalMode(saved);
   }, []);
 
+  // Switching chats from the sidebar changes only the ?c= query param, and
+  // the client router does not re-run this page's server reads for that —
+  // so follow the URL here and load the newly chosen chat directly. The
+  // ref tracks the last URL value seen, so the replaceState done by send()
+  // after creating a chat (which the router does not track) never triggers
+  // a reload of the conversation already on screen.
+  const urlChatId = useSearchParams().get("c");
+  const seenUrlChat = useRef(urlChatId);
+  useEffect(() => {
+    if (seenUrlChat.current === urlChatId) return;
+    seenUrlChat.current = urlChatId;
+    if (sending) return;
+    if (urlChatId === chatId) return;
+    if (urlChatId === null) {
+      setChatId(null);
+      setMessages([]);
+      setDraft("");
+      setError(null);
+      return;
+    }
+    let cancelled = false;
+    getBuilderChat(urlChatId)
+      .then((chat) => {
+        if (cancelled || !chat) return;
+        setChatId(chat.id);
+        setMessages(chat.messages.map((m) => ({ ...m, steps: [], thoughtSeconds: null, startedAt: null })));
+        setDraft("");
+        setError(null);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [urlChatId, chatId, sending]);
+
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
   }, [messages]);
 
   const openChat = chatList.find((c) => c.id === chatId) ?? null;
 
-  /** The header "+" (n8n's new-conversation button): reset to a fresh chat
-   * in place — a plain link to /build never remounts this component, so the
-   * old conversation would stay on screen. */
+  /** The header "+" (n8n's new-conversation button): go to a fresh chat.
+   * The page keys this component by the open chat's id, so navigating to
+   * plain /build remounts it empty — a plain state reset is kept as well
+   * for the already-on-a-fresh-chat case, where the URL does not change. */
   function startNewChat() {
     setChatId(null);
     setMessages([]);
     setDraft("");
     setError(null);
-    window.history.replaceState(null, "", space ? `/build?space=${space}` : "/build");
+    router.push(space ? `/build?space=${space}` : "/build");
   }
   const visibleChats = chatList.filter((c) => c.title.toLowerCase().includes(historySearch.toLowerCase()));
   const empty = messages.length === 0;

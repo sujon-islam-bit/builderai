@@ -94,6 +94,7 @@ export function WorkflowsHome({
   sectionLabel = "Personal",
   credentialsHref = "/personal/credentials",
   buildHref = "/build",
+  embedded = false,
 }: {
   agents: AgentSummary[];
   templateCount: number;
@@ -103,6 +104,8 @@ export function WorkflowsHome({
   sectionLabel?: string;
   credentialsHref?: string;
   buildHref?: string;
+  /** Inside the Overview: the Overview header provides the heading. */
+  embedded?: boolean;
 }) {
   const router = useRouter();
   const [rows, setRows] = useState(agents);
@@ -161,11 +164,15 @@ export function WorkflowsHome({
   }
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6">
-      <h1 className="text-2xl font-semibold tracking-tight">Workflows</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        {active.length} workflows · {templateCount} templates · 0 evaluations
-      </p>
+    <div className={embedded ? "mx-auto w-full max-w-6xl px-4 pt-2 pb-8 sm:px-6" : "mx-auto w-full max-w-6xl px-4 py-8 sm:px-6"}>
+      {!embedded && (
+        <>
+          <h1 className="text-2xl font-semibold tracking-tight">Workflows</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {active.length} workflows · {templateCount} templates · 0 evaluations
+          </p>
+        </>
+      )}
 
       <div className="mt-6 flex flex-wrap items-center gap-2">
         <div className="relative min-w-52 flex-1 sm:max-w-xs">
@@ -199,13 +206,11 @@ export function WorkflowsHome({
               <DropdownMenuItem onSelect={() => router.push(credentialsHref)}>
                 <KeyRoundIcon className="size-4" /> Create credential
               </DropdownMenuItem>
-              <DropdownMenuItem disabled>
+              <DropdownMenuItem onSelect={() => router.push("/dashboard/variables?new=1")}>
                 <VariableIcon className="size-4" /> Create variable
-                <span className="ml-auto rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium uppercase">Soon</span>
               </DropdownMenuItem>
-              <DropdownMenuItem disabled>
+              <DropdownMenuItem onSelect={() => router.push("/dashboard/datatables?new=1")}>
                 <TableIcon className="size-4" /> Create data table
-                <span className="ml-auto rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium uppercase">Soon</span>
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => router.push(buildHref)}>
                 <BotIcon className="size-4" /> Create agent

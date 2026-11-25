@@ -56,6 +56,7 @@ async function Build({ searchParams }: { searchParams: BuildSearchParams }) {
 
   return (
     <BuildChat
+      key={open?.id ?? "new"}
       chats={chats}
       initialChatId={open?.id ?? null}
       initialMessages={initialMessages}

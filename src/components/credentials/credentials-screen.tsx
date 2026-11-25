@@ -97,8 +97,12 @@ export function CredentialsScreen({
               <DropdownMenuItem asChild>
                 <Link href={createWorkflowHref}>Create workflow</Link>
               </DropdownMenuItem>
-              <DropdownMenuItem disabled>Create variable — soon</DropdownMenuItem>
-              <DropdownMenuItem disabled>Create data table — soon</DropdownMenuItem>
+              <DropdownMenuItem asChild>
+                <Link href="/dashboard/variables?new=1">Create variable</Link>
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild>
+                <Link href="/dashboard/datatables?new=1">Create data table</Link>
+              </DropdownMenuItem>
               <DropdownMenuItem asChild>
                 <Link href={buildHref}>Create agent</Link>
               </DropdownMenuItem>
@@ -116,8 +120,12 @@ export function CredentialsScreen({
           <Link href="/executions" className="pb-2 text-muted-foreground hover:text-foreground">
             Executions
           </Link>
-          <span className="pb-2 text-muted-foreground/60">Variables — soon</span>
-          <span className="pb-2 text-muted-foreground/60">Data tables — soon</span>
+          <Link href="/dashboard/variables" className="pb-2 text-muted-foreground hover:text-foreground">
+            Variables
+          </Link>
+          <Link href="/dashboard/datatables" className="pb-2 text-muted-foreground hover:text-foreground">
+            Data tables
+          </Link>
         </div>
       )}
 
