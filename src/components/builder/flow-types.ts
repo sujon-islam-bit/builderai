@@ -6,6 +6,9 @@ import {
   type CompressionNodeData,
   type CryptoNodeData,
   type EditimageNodeData,
+  type DatatableNodeData,
+  type EvaluationNodeData,
+  type EvaluationtriggerNodeData,
   type FromfileNodeData,
   type TofileNodeData,
   type DedupeNodeData,
@@ -34,6 +37,7 @@ import {
   type RouterNodeData,
   type SetNodeData,
   type StartNodeData,
+  type StickyNoteColor,
   type StopNodeData,
   type SummarizerNodeData,
   type SwitchNodeData,
@@ -79,7 +83,17 @@ export type TofileFlowNode = Node<TofileNodeData, "tofile">;
 export type FromfileFlowNode = Node<FromfileNodeData, "fromfile">;
 export type CompressionFlowNode = Node<CompressionNodeData, "compression">;
 export type EditimageFlowNode = Node<EditimageNodeData, "editimage">;
+export type DatatableFlowNode = Node<DatatableNodeData, "datatable">;
+export type EvaluationtriggerFlowNode = Node<EvaluationtriggerNodeData, "evaluationtrigger">;
+export type EvaluationFlowNode = Node<EvaluationNodeData, "evaluation">;
 export type WebhookFlowNode = Node<WebhookNodeData, "webhook">;
+/** Data carried by a sticky-note canvas node (kept apart from graph nodes: notes never run). */
+export interface StickyNoteData {
+  text: string;
+  color: StickyNoteColor;
+  [key: string]: unknown;
+}
+export type NoteFlowNode = Node<StickyNoteData, "note">;
 export type FormFlowNode = Node<FormNodeData, "form">;
 export type FlowNode =
   | StartFlowNode
@@ -118,7 +132,11 @@ export type FlowNode =
   | TofileFlowNode
   | FromfileFlowNode
   | CompressionFlowNode
-  | EditimageFlowNode;
+  | EditimageFlowNode
+  | DatatableFlowNode
+  | EvaluationtriggerFlowNode
+  | EvaluationFlowNode
+  | NoteFlowNode;
 export type FlowEdge = Edge;
 /** Drag-and-drop payload from the palette. */
 export const DND_MIME = "application/x-builderai-node";
@@ -134,7 +152,17 @@ export function newNodeId(kind: NodeKind) {
 /** Database graph → React Flow state. */
 export function graphToFlow(graph: AgentGraph): { nodes: FlowNode[]; edges: FlowEdge[] } {
   return {
-    nodes: graph.nodes.map((n) => ({ id: n.id, type: n.type, position: n.position, data: n.data })) as FlowNode[],
+    nodes: [
+      ...graph.nodes.map((n) => ({ id: n.id, type: n.type, position: n.position, data: n.data })),
+      ...graph.notes.map((n) => ({
+        id: n.id,
+        type: "note" as const,
+        position: { x: n.x, y: n.y },
+        width: n.w,
+        height: n.h,
+        data: { text: n.text, color: n.color },
+      })),
+    ] as FlowNode[],
     edges: graph.edges.map((e) => ({
       id: e.id,
       source: e.source,
@@ -151,11 +179,23 @@ export function graphToFlow(graph: AgentGraph): { nodes: FlowNode[]; edges: Flow
  * positions are rounded so dragging a node by a sub-pixel isn't a "change".
  */
 export function flowToGraph(nodes: FlowNode[], edges: FlowEdge[], settings: GraphSettings): AgentGraph {
-  const ids = new Set(nodes.map((n) => n.id));
+  const flowNodes = nodes.filter((n) => n.type !== "note");
+  const ids = new Set(flowNodes.map((n) => n.id));
   return {
     version: 1,
     settings,
-    nodes: nodes.map(
+    notes: nodes
+      .filter((n) => n.type === "note")
+      .map((n) => ({
+        id: n.id,
+        x: Math.round(n.position.x),
+        y: Math.round(n.position.y),
+        w: Math.round(n.width ?? n.measured?.width ?? 260),
+        h: Math.round(n.height ?? n.measured?.height ?? 160),
+        color: (n.data as StickyNoteData).color,
+        text: (n.data as StickyNoteData).text,
+      })),
+    nodes: flowNodes.map(
       (n) =>
         ({
           id: n.id,
@@ -214,6 +254,9 @@ const NODE_SIZE: Record<NodeKind, { width: number; height: number }> = {
   fromfile: { width: 224, height: 130 },
   compression: { width: 224, height: 130 },
   editimage: { width: 224, height: 130 },
+  datatable: { width: 224, height: 130 },
+  evaluationtrigger: { width: 224, height: 130 },
+  evaluation: { width: 224, height: 130 },
 };
 
 /**
@@ -225,7 +268,7 @@ export function findFreePosition(nodes: FlowNode[], kind: NodeKind, at: XYPositi
   const size = NODE_SIZE[kind];
   const gap = 24;
   const boxes = nodes.map((n) => {
-    const fallback = NODE_SIZE[n.type ?? "agent"];
+    const fallback = (NODE_SIZE as Record<string, { width: number; height: number }>)[n.type ?? "agent"] ?? NODE_SIZE.agent;
     return {
       x: n.position.x,
       y: n.position.y,

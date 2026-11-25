@@ -9,7 +9,8 @@ import { getAiClient } from "./provider";
 import { compileAgentGraph } from "./compile";
 import type { RunEvent } from "./events";
 import { memoryStore, type MemoryStore } from "./memory";
-import type { RunStateType } from "./state";
+import { prisma } from "@/lib/prisma";
+import type { EvaluationCollector, RunStateType } from "./state";
 import { STOPPED_MESSAGE } from "./transcript";
 import type { RuntimeContext } from "./types";
 
@@ -28,6 +29,9 @@ export interface RunOptions {
   anthropic?: Anthropic;
   /** The run owner's user id (integration nodes act as this user). */
   userId?: string;
+  /** The space the agent lives in (null = Personal): decides which saved
+   * Variables the run can read via {{$vars.key}}. */
+  projectId?: string | null;
   /** Admin panel tool gates (see RuntimeContext). */
   toolFilter?: (toolId: string) => boolean;
   /** Admin panel cap on tool calls per run. */
@@ -37,6 +41,12 @@ export interface RunOptions {
   resume?: { nodeId: string; handle: string; snapshot: RunSnapshot };
   /** Trigger entry: enter at this Webhook/Form node instead of Start. */
   entryNodeId?: string;
+  /** Standalone-agent Knowledge: appended to every Agent block's instructions
+   * for this run (the stored graph is never changed). */
+  knowledgeText?: string;
+  /** Evaluation run (item 9): seeds the evaluation collector as active so
+   * Evaluation blocks log inputs/outputs/metrics for this run. */
+  evaluation?: boolean;
 }
 
 /** The serializable part of the run state, saved when a run pauses for
@@ -45,12 +55,14 @@ export interface RunSnapshot {
   input: string;
   text: string;
   vars: Record<string, string>;
+  userVars?: Record<string, string>;
   lastOutput: string;
   outputs: Record<string, string>;
   threads: Record<string, Anthropic.Beta.BetaMessageParam[]>;
   routeChoice: Record<string, string>;
   branchChoice: Record<string, string>;
   loopState: Record<string, { items: string[]; index: number }>;
+  knowledgeText?: string;
 }
 
 export interface RunResult {
@@ -61,6 +73,8 @@ export interface RunResult {
   /** The run paused at a Human Approval step; the caller parks it in the
    * Inbox with this snapshot until the decision resumes it. */
   waiting?: { nodeId: string; label: string; question: string; snapshot: RunSnapshot };
+  /** Evaluation runs only: what the Evaluation blocks collected. */
+  evaluation?: EvaluationCollector;
 }
 
 /** Stop vs. time limit: `AbortSignal.timeout()` aborts with a DOMException named "TimeoutError". */
@@ -83,7 +97,21 @@ function stoppedEvent(signal: AbortSignal, timeoutMs?: number): RunEvent {
  * 4. On success, persist each memory-enabled agent's thread.
  */
 export async function* runAgentGraph(options: RunOptions): AsyncGenerator<RunEvent, RunResult> {
-  const { graph, input, conversationId, history, signal } = options;
+  const { input, conversationId, history, signal } = options;
+  // Knowledge (standalone agents): fold the files' text into every Agent
+  // block's instructions on a COPY of the graph — the saved graph and the
+  // approval snapshot keep the clean instructions.
+  const knowledgeText = options.knowledgeText ?? options.resume?.snapshot.knowledgeText;
+  const graph: AgentGraph = knowledgeText
+    ? {
+        ...options.graph,
+        nodes: options.graph.nodes.map((n) =>
+          n.type === "agent" && "systemPrompt" in n.data
+            ? { ...n, data: { ...n.data, systemPrompt: n.data.systemPrompt + knowledgeText } }
+            : n,
+        ),
+      }
+    : options.graph;
   const memory = options.memory ?? memoryStore;
 
   const errors = validateGraph(graph).filter((issue) => issue.level === "error");
@@ -112,6 +140,31 @@ export async function* runAgentGraph(options: RunOptions): AsyncGenerator<RunEve
       entryNodeId: options.entryNodeId,
     };
 
+    // Saved Variables for this run: global ones everywhere, plus the
+    // agent's own space (its project, or Personal). The space's value wins
+    // when the same key exists in both.
+    let userVars: Record<string, string> = options.resume?.snapshot.userVars ?? {};
+    if (!options.resume?.snapshot.userVars && options.userId) {
+      try {
+        const rows = await prisma.variable.findMany({
+          where: {
+            userId: options.userId,
+            OR: [
+              { scope: "global" },
+              options.projectId
+                ? { scope: "project", projectId: options.projectId }
+                : { scope: "personal" },
+            ],
+          },
+          select: { key: true, value: true, scope: true },
+        });
+        for (const row of rows) if (row.scope === "global") userVars[row.key] = row.value;
+        for (const row of rows) if (row.scope !== "global") userVars[row.key] = row.value;
+      } catch {
+        userVars = {};
+      }
+    }
+
     const compiled = compileAgentGraph(graph, ctx);
     const snap = options.resume?.snapshot;
     const initialState = snap
@@ -119,6 +172,7 @@ export async function* runAgentGraph(options: RunOptions): AsyncGenerator<RunEve
           input: snap.input,
           text: snap.text,
           vars: snap.vars,
+          userVars,
           lastOutput: snap.lastOutput,
           outputs: snap.outputs,
           threads: snap.threads,
@@ -126,7 +180,21 @@ export async function* runAgentGraph(options: RunOptions): AsyncGenerator<RunEve
           branchChoice: { ...snap.branchChoice, [options.resume!.nodeId]: options.resume!.handle },
           loopState: snap.loopState,
         }
-      : { input };
+      : {
+          input,
+          userVars,
+          ...(options.evaluation
+            ? {
+                evaluation: {
+                  active: true,
+                  metrics: {},
+                  outputs: {},
+                  inputs: {},
+                  toolsUsed: false,
+                } satisfies EvaluationCollector,
+              }
+            : {}),
+        };
     const stream = await compiled.stream(initialState, { streamMode: ["custom", "values"], recursionLimit, signal });
 
     for await (const [mode, chunk] of stream) {
@@ -170,12 +238,14 @@ export async function* runAgentGraph(options: RunOptions): AsyncGenerator<RunEve
           input: finalState.input,
           text: finalState.text,
           vars: finalState.vars,
+          userVars: finalState.userVars,
           lastOutput: finalState.lastOutput,
           outputs: finalState.outputs,
           threads: finalState.threads,
           routeChoice: finalState.routeChoice,
           branchChoice: finalState.branchChoice,
           loopState: finalState.loopState,
+          knowledgeText,
         },
       },
     };
@@ -189,5 +259,9 @@ export async function* runAgentGraph(options: RunOptions): AsyncGenerator<RunEve
     return { ok: !halt.fail, output: finalState?.lastOutput ?? "" };
   }
 
-  return { ok: true, output: finalState?.lastOutput ?? "" };
+  return {
+    ok: true,
+    output: finalState?.lastOutput ?? "",
+    ...(options.evaluation && finalState ? { evaluation: finalState.evaluation } : {}),
+  };
 }

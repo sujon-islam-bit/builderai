@@ -13,6 +13,8 @@ interface BuilderContextValue {
   /** Node-level actions for the selected-node floating toolbar */
   onDuplicateNode?: (nodeId: string) => void;
   onDeleteNode?: (nodeId: string) => void;
+  /** Patch a node's data in place (sticky notes edit their text/colour through this) */
+  onUpdateNodeData?: (nodeId: string, patch: Record<string, unknown>) => void;
 }
 
 export const BuilderContext = createContext<BuilderContextValue>({ nodeStatus: {}, issuesByNode: {} });
@@ -22,6 +24,6 @@ export function useNodeUiState(nodeId: string) {
 }
 
 export function useNodeActions() {
-  const { onDuplicateNode, onDeleteNode } = useContext(BuilderContext);
-  return { onDuplicateNode, onDeleteNode };
+  const { onDuplicateNode, onDeleteNode, onUpdateNodeData } = useContext(BuilderContext);
+  return { onDuplicateNode, onDeleteNode, onUpdateNodeData };
 }

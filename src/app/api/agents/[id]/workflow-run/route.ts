@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
+import { getAgentKnowledgeText } from "@/lib/agents/knowledge";
 import { getAgentForUser } from "@/lib/agents/data";
 import { agentGraphSchema, parseAgentGraph } from "@/lib/agents/schema";
 import { getAdminSettings } from "@/lib/admin/settings";
@@ -144,8 +145,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       };
 
       try {
+const knowledgeText = agent.kind === "agent" ? await getAgentKnowledgeText(agent.id) : "";
         const run = runAgentGraph({
     userId: user.id,
+projectId: agent.projectId,
           graph,
           input,
           conversationId: memoryScope,
@@ -154,6 +157,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           timeoutMs: RUN_TIMEOUT_MS,
           toolFilter,
           maxToolCallsPerRun: adminSettings.limits.maxToolCallsPerRun,
+            ...(knowledgeText ? { knowledgeText } : {}),
           ...(byokClient ? { anthropic: byokClient } : {}),
         });
         let step = await run.next();

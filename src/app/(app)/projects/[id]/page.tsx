@@ -4,11 +4,16 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { CredentialsScreen } from "@/components/credentials/credentials-screen";
+import { DataTablesScreen } from "@/components/home/data-tables-screen";
+import { VariablesScreen } from "@/components/home/variables-screen";
 import { WorkflowsHome } from "@/components/home/workflows-home";
 import { ProjectSettings } from "@/components/projects/project-settings";
 import { Skeleton } from "@/components/ui/skeleton";
 import { googleConnectReady, listCredentials } from "@/lib/actions/credentials";
+import { listDataTables } from "@/lib/actions/data-tables";
+import { listVariables } from "@/lib/actions/variables";
 import { getProject, listProjects } from "@/lib/actions/projects";
+import { AgentsList } from "@/components/agents/agents-list";
 import { listAgentsForUser } from "@/lib/agents/data";
 import { listPublishedTemplates } from "@/lib/agents/all-templates";
 import { listRuns } from "@/lib/runs/queries";
@@ -21,11 +26,11 @@ export const metadata: Metadata = { title: "Project" };
 
 const TABS = [
   { key: "workflows", label: "Workflows" },
-  { key: "agents", label: "Agents", soon: true },
+  { key: "agents", label: "Agents" },
   { key: "credentials", label: "Credentials" },
   { key: "executions", label: "Executions" },
-  { key: "variables", label: "Variables", soon: true },
-  { key: "datatables", label: "Data tables", soon: true },
+  { key: "variables", label: "Variables" },
+  { key: "datatables", label: "Data tables" },
   { key: "settings", label: "Project settings" },
 ] as const;
 
@@ -34,7 +39,7 @@ type TabKey = (typeof TABS)[number]["key"];
 async function WorkflowsTab({ projectId }: { projectId: string }) {
   const user = await requireUser();
   const [agents, templates, projects] = await Promise.all([
-    listAgentsForUser(user.id, projectId),
+    listAgentsForUser(user.id, projectId, "workflow"),
     listPublishedTemplates(),
     listProjects(),
   ]);
@@ -77,6 +82,41 @@ async function CredentialsTab({
         createWorkflowHref={`/projects/${projectId}`}
         buildHref={`/build?space=${projectId}`}
       />
+    </div>
+  );
+}
+
+async function VariablesTab({ projectId }: { projectId: string }) {
+  const [variables, projects] = await Promise.all([listVariables(), listProjects()]);
+  const project = projects.find((p) => p.id === projectId);
+  const own = variables.filter((v) => v.scope === "project" && v.projectId === projectId);
+  return (
+    <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6">
+      <VariablesScreen
+        variables={own}
+        projects={projects}
+        fixedProject={project ? { id: project.id, name: project.name } : undefined}
+      />
+    </div>
+  );
+}
+
+async function DataTablesTab({ projectId }: { projectId: string }) {
+  const [tables, projects] = await Promise.all([listDataTables(), listProjects()]);
+  const own = tables.filter((t) => t.projectId === projectId);
+  return (
+    <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6">
+      <DataTablesScreen tables={own} projects={projects} fixedProjectId={projectId} />
+    </div>
+  );
+}
+
+async function AgentsTab({ projectId, projectName }: { projectId: string; projectName: string }) {
+  const user = await requireUser();
+  const agents = await listAgentsForUser(user.id, projectId, "agent");
+  return (
+    <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6">
+      <AgentsList agents={agents} projectId={projectId} projectName={projectName} />
     </div>
   );
 }
@@ -177,7 +217,10 @@ export default async function ProjectPage({
 
       <Suspense fallback={<Skeleton className="m-6 h-80 rounded-xl" />}>
         {tab === "workflows" && <WorkflowsTab projectId={id} />}
+        {tab === "agents" && <AgentsTab projectId={id} projectName={project.name} />}
         {tab === "credentials" && <CredentialsTab projectId={id} flag={flag} openCreate={query.create === "1"} />}
+        {tab === "variables" && <VariablesTab projectId={id} />}
+        {tab === "datatables" && <DataTablesTab projectId={id} />}
         {tab === "executions" && <ExecutionsTab projectId={id} />}
         {tab === "settings" && (
           <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6">

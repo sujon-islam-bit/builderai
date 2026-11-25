@@ -7,6 +7,7 @@ import {
   defaultCompressionData,
   defaultCryptoData,
   defaultEditimageData,
+  defaultDatatableData,
   defaultFromfileData,
   defaultTofileData,
   defaultDedupeData,
@@ -27,6 +28,8 @@ import {
   defaultFormData,
   defaultGmailData,
   defaultDatetimeData,
+  defaultEvaluationData,
+  defaultEvaluationtriggerData,
   defaultIfData,
   defaultLoopData,
   defaultRouterData,
@@ -99,7 +102,7 @@ export async function createAgentFromSpec(
     edges.push(edge("agent", id, HANDLES.tools, HANDLES.in));
   });
 
-  const graph: AgentGraph = { version: 1, settings: { recursionLimit: 40 }, nodes, edges };
+  const graph: AgentGraph = { version: 1, notes: [], settings: { recursionLimit: 40 }, nodes, edges };
   const errors = validateGraph(graph).filter((i) => i.level === "error");
   if (errors.length > 0) return { ok: false, error: errors.map((e) => e.message).join(" ") };
 
@@ -177,6 +180,23 @@ export interface WorkflowNodeSpec {
   generate_type?: string;
   /** File blocks (tofile / fromfile / compression / editimage) — operation and format reuse the shared fields above */
   file_name?: string;
+  /** Data Table block: the table's id (only when the user gives one — otherwise
+   * the block is created unpicked and the user chooses the table in the builder) */
+  table_id?: string;
+  filter_column?: string;
+  filter_value?: string;
+  /** Insert/Update values for the Data Table block, one "column = value" per line */
+  values_text?: string;
+  /** Evaluation blocks: which metric to score with (setmetrics operation) */
+  metric?: string;
+  /** Evaluation blocks: the reference answer a metric scores against */
+  expected_answer?: string;
+  /** Evaluation blocks: the text scored (defaults to "{{input}}") */
+  actual_answer?: string;
+  /** Evaluation blocks: display name for the metric column */
+  metric_name?: string;
+  /** Evaluation blocks (custom metric): "name = value" lines, values numeric */
+  custom_metrics_text?: string;
 }
 
 export interface WorkflowEdgeSpec {
@@ -247,6 +267,9 @@ const NODE_KINDS = [
   "fromfile",
   "compression",
   "editimage",
+  "datatable",
+  "evaluationtrigger",
+  "evaluation",
   "end",
 ] as const;
 
@@ -825,6 +848,50 @@ export function buildGraphFromSpec(
           }),
         });
         break;
+      case "datatable":
+        nodes.push({
+          id: n.key,
+          type: "datatable",
+          position: pos,
+          data: defaultDatatableData({
+            label: (n.label || "Data Table").slice(0, 60),
+            tableId: (n.table_id ?? "").slice(0, 100),
+            operation: pick(n.operation, ["get", "insert", "update", "delete"] as const, "get"),
+            filterColumn: (n.filter_column ?? "").slice(0, 120),
+            filterValue: (n.filter_value ?? "").slice(0, 2000),
+            valuesText: (n.values_text ?? "").slice(0, 10_000),
+            limit: Math.min(1000, Math.max(1, n.max_items ?? 100)),
+          }),
+        });
+        break;
+      case "evaluationtrigger":
+        nodes.push({
+          id: n.key,
+          type: "evaluationtrigger",
+          position: pos,
+          data: defaultEvaluationtriggerData({
+            label: (n.label || "Evaluation Trigger").slice(0, 60),
+            tableId: (n.table_id ?? "").slice(0, 100),
+          }),
+        });
+        break;
+      case "evaluation":
+        nodes.push({
+          id: n.key,
+          type: "evaluation",
+          position: pos,
+          data: defaultEvaluationData({
+            label: (n.label || "Evaluation").slice(0, 60),
+            operation: pick(n.operation, ["setinputs", "setoutputs", "setmetrics", "checkevaluating"] as const, "setoutputs"),
+            valuesText: (n.values_text ?? "").slice(0, 10_000),
+            metric: pick(n.metric, ["correctness", "helpfulness", "similarity", "categorization", "toolsused", "custom"] as const, "correctness"),
+            expectedAnswer: (n.expected_answer ?? "").slice(0, 4000),
+            actualAnswer: (n.actual_answer ?? "{{text}}").slice(0, 4000),
+            metricName: (n.metric_name ?? "").slice(0, 80),
+            customMetricsText: (n.custom_metrics_text ?? "").slice(0, 10_000),
+          }),
+        });
+        break;
       case "end":
         nodes.push({ id: n.key, type: "end", position: pos, data: { label: (n.label || "End").slice(0, 60) } });
         break;
@@ -840,6 +907,22 @@ export function buildGraphFromSpec(
     let handle: string = HANDLES.out;
     if (fromKind === "if") {
       handle = e.branch === "false" ? HANDLES.falseBranch : HANDLES.trueBranch;
+    } else if (fromKind === "evaluation") {
+      // Only "Check If Evaluating" branches; the other operations ignore
+      // branch labels and keep the plain out handle.
+      const fromSpec = nodesSpec.find((n) => n.key === e.from);
+      if (fromSpec?.operation === "checkevaluating") {
+        const count = branchUse.get(e.from) ?? 0;
+        branchUse.set(e.from, count + 1);
+        handle =
+          e.branch === "normal"
+            ? HANDLES.normalBranch
+            : e.branch === "evaluation"
+              ? HANDLES.evaluationBranch
+              : count === 0
+                ? HANDLES.evaluationBranch
+                : HANDLES.normalBranch;
+      }
     } else if (fromKind === "filter") {
       handle = e.branch === "discarded" ? HANDLES.discarded : HANDLES.kept;
     } else if (fromKind === "approval" || fromKind === "gmail") {
@@ -919,6 +1002,7 @@ export function buildGraphFromSpec(
 
   const graph: AgentGraph = {
     version: 1,
+    notes: [],
     settings: { recursionLimit: 40 },
     nodes: [...nodes, ...toolNodes],
     edges: [...edges, ...toolEdges],
@@ -955,7 +1039,7 @@ export async function createWorkflowFromSpec(
 export async function resolveAgentRef(userId: string, ref: string) {
   const agents = await prisma.agent.findMany({
     where: { userId },
-    select: { id: true, name: true, description: true, graph: true, disabled: true },
+    select: { id: true, name: true, description: true, graph: true, disabled: true, projectId: true },
     orderBy: { createdAt: "asc" },
     take: 100,
   });

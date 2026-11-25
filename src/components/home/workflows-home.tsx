@@ -40,6 +40,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { createAgent, duplicateAgent, setAgentArchived, setAgentFavorite, setAgentPublished } from "@/lib/actions/agents";
+import { createStandaloneAgent } from "@/lib/actions/agents-studio";
 import { moveAgent, type ProjectSummary } from "@/lib/actions/projects";
 import type { AgentSummary } from "@/lib/agents/data";
 import { formatRelative } from "@/lib/format";
@@ -212,7 +213,16 @@ export function WorkflowsHome({
               <DropdownMenuItem onSelect={() => router.push("/dashboard/datatables?new=1")}>
                 <TableIcon className="size-4" /> Create data table
               </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => router.push(buildHref)}>
+              <DropdownMenuItem
+                onSelect={async () => {
+                  const result = await createStandaloneAgent(spaceId);
+                  if (!result.ok) {
+                    toast.error(result.error);
+                    return;
+                  }
+                  router.push(`/agents/${result.data.id}/studio`);
+                }}
+              >
                 <BotIcon className="size-4" /> Create agent
               </DropdownMenuItem>
             </DropdownMenuContent>

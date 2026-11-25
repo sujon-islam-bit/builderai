@@ -78,8 +78,10 @@ export function validateGraph(graph: AgentGraph): GraphIssue[] {
         break;
       }
       case "webhook":
-      case "form": {
-        const kindLabel = node.type === "webhook" ? "Webhook" : "Form";
+      case "form":
+      case "evaluationtrigger": {
+        const kindLabel =
+          node.type === "webhook" ? "Webhook" : node.type === "form" ? "Form" : "Evaluation Trigger";
         if (incoming.length > 0) {
           issues.push({
             level: "error",
@@ -316,7 +318,47 @@ export function validateGraph(graph: AgentGraph): GraphIssue[] {
       case "aggregate":
       case "limit":
       case "dedupe":
-      case "splitout":
+      case "splitout": {
+        if (edgesFrom(graph, node.id, HANDLES.out).length > 1) {
+          issues.push({
+            level: "error",
+            message: `"${node.data.label}" has more than one next step. Use a Router, If or Switch to branch.`,
+            nodeId: node.id,
+          });
+        }
+        break;
+      }
+      case "evaluation": {
+        if (node.data.operation === "checkevaluating") {
+          for (const handle of [HANDLES.evaluationBranch, HANDLES.normalBranch]) {
+            if (edgesFrom(graph, node.id, handle).length > 1) {
+              issues.push({
+                level: "error",
+                message: `"${node.data.label}" has more than one connection on its ${handle === HANDLES.evaluationBranch ? "Evaluation" : "Normal"} path.`,
+                nodeId: node.id,
+              });
+            }
+          }
+          const unconnected = [
+            ...(edgesFrom(graph, node.id, HANDLES.evaluationBranch).length === 0 ? ["Evaluation"] : []),
+            ...(edgesFrom(graph, node.id, HANDLES.normalBranch).length === 0 ? ["Normal"] : []),
+          ];
+          if (unconnected.length > 0) {
+            issues.push({
+              level: "warning",
+              message: `The ${unconnected.join(" and ")} path of "${node.data.label}" isn't connected and will end the run there.`,
+              nodeId: node.id,
+            });
+          }
+        } else if (edgesFrom(graph, node.id, HANDLES.out).length > 1) {
+          issues.push({
+            level: "error",
+            message: `"${node.data.label}" has more than one next step. Use a Router, If or Switch to branch.`,
+            nodeId: node.id,
+          });
+        }
+        break;
+      }
       case "sort":
       case "renamekeys":
       case "html":
@@ -327,6 +369,7 @@ export function validateGraph(graph: AgentGraph): GraphIssue[] {
       case "fromfile":
       case "compression":
       case "editimage":
+      case "datatable":
       case "set":
       case "code":
       case "wait":

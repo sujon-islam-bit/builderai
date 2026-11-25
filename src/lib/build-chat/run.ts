@@ -22,6 +22,10 @@ export interface RunOnceResult {
   runId: string;
   agentName: string;
   error?: string;
+  /** Status "waiting" only: the parked approval, for the chat's inline card. */
+  approvalId?: string;
+  approvalLabel?: string;
+  approvalQuestion?: string;
 }
 
 /**
@@ -105,6 +109,7 @@ export async function runAgentOnce(opts: {
   try {
     const run = runAgentGraph({
       userId: opts.userId,
+projectId: agent.projectId,
       graph,
       input: opts.input,
       conversationId: `workflow:${runId}`,
@@ -126,7 +131,7 @@ export async function runAgentOnce(opts: {
     const result = step.value;
 
     if (result.waiting) {
-      await parkApproval({
+      const approvalId = await parkApproval({
         userId: opts.userId,
         runId,
         agentId: agent.id,
@@ -161,6 +166,9 @@ export async function runAgentOnce(opts: {
           creditsUsed: 0,
           runId,
           agentName: agent.name,
+          approvalId,
+          approvalLabel: result.waiting.label,
+          approvalQuestion: result.waiting.question,
         },
       };
     }

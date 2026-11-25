@@ -28,10 +28,13 @@ export function DataTablesScreen({
   tables,
   projects,
   autoOpen = false,
+  fixedProjectId,
 }: {
   tables: DataTableSummary[];
   projects: { id: string; name: string }[];
   autoOpen?: boolean;
+  /** Inside a project page: new tables always belong to that project. */
+  fixedProjectId?: string;
 }) {
   const router = useRouter();
   const [rows, setRows] = useState(tables);
@@ -40,7 +43,7 @@ export function DataTablesScreen({
   const [mode, setMode] = useState<"scratch" | "csv">("scratch");
   const [columns, setColumns] = useState<DataTableColumn[]>([{ name: "", type: "string" }]);
   const [csvText, setCsvText] = useState("");
-  const [projectId, setProjectId] = useState<string>("");
+  const [projectId, setProjectId] = useState<string>(fixedProjectId ?? "");
   const [saving, setSaving] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -229,6 +232,7 @@ export function DataTablesScreen({
               </div>
             )}
 
+            {!fixedProjectId && (
             <label className="grid gap-1.5 text-sm">
               <span className="font-medium">Space</span>
               <select
@@ -245,6 +249,7 @@ export function DataTablesScreen({
                 ))}
               </select>
             </label>
+            )}
           </div>
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setCreateOpen(false)}>

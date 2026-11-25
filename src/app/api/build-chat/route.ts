@@ -28,6 +28,8 @@ const bodySchema = z.object({
   message: z.string().trim().min(1, "Message is required").max(8_000),
   /** The space the assistant builds into: a project id, or null = Personal. */
   space: z.string().min(1).nullish(),
+  /** Agents-studio mode: the chat is about ONE standalone agent. */
+  focusAgentId: z.string().min(1).nullish(),
 });
 
 function jsonError(status: number, error: string) {
@@ -39,6 +41,7 @@ type BuildEvent =
   | { type: "text"; text: string }
   | { type: "step"; label: string }
   | { type: "created"; agentId: string; name: string }
+  | { type: "approval"; approvalId: string; agentName: string; nodeLabel: string; question: string; previewText: string }
   | { type: "done"; chatId: string }
   | { type: "error"; message: string };
 
@@ -86,13 +89,26 @@ export async function POST(request: Request) {
     if (project) spaceProjectId = project.id;
   }
 
+  // Agents-studio mode: verify the focus agent is the user's standalone agent.
+  let focusAgent: { id: string; name: string } | null = null;
+  if (body.data.focusAgentId) {
+    focusAgent = await prisma.agent.findFirst({
+      where: { id: body.data.focusAgentId, userId: user.id, kind: "agent" },
+      select: { id: true, name: true },
+    });
+    if (!focusAgent) return jsonError(404, "Agent not found");
+  }
+
   // Find or create the build chat, then save the user's message.
   let chat = body.data.chatId
     ? await prisma.builderChat.findFirst({ where: { id: body.data.chatId, userId: user.id } })
     : null;
   if (body.data.chatId && !chat) return jsonError(404, "Chat not found");
   chat ??= await prisma.builderChat.create({
-    data: { userId: user.id, title: body.data.message.slice(0, 80) },
+    data: {
+      userId: user.id,
+      title: focusAgent ? `Agent: ${focusAgent.name}`.slice(0, 80) : body.data.message.slice(0, 80),
+    },
   });
   const chatId = chat.id;
 
@@ -136,7 +152,11 @@ export async function POST(request: Request) {
           orderBy: { createdAt: "asc" },
           take: 50,
         });
-        const system = buildChatSystemPrompt(agents);
+        const system =
+          buildChatSystemPrompt(agents) +
+          (focusAgent
+            ? `\n\nFOCUS: The user is in the Agents studio, working on ONE standalone agent: "${focusAgent.name}" (id ${focusAgent.id}). Everything they say is about THIS agent. Use get_agent with its id to see it, and update_agent to change its instructions, model or tools. Do NOT create a new agent or workflow unless they clearly ask for a separate one.`
+            : "");
         const tools = buildChatTools();
         const messages: Anthropic.Beta.BetaMessageParam[] = [...history];
 
@@ -313,10 +333,20 @@ export async function POST(request: Request) {
                   content: `FAILED — the run did not happen. Reason: ${ran.error} Tell the user plainly.`,
                 });
               } else if (ran.result.status === "waiting") {
+                if (ran.result.approvalId) {
+                  send({
+                    type: "approval",
+                    approvalId: ran.result.approvalId,
+                    agentName: ran.result.agentName,
+                    nodeLabel: ran.result.approvalLabel ?? "Human Approval",
+                    question: ran.result.approvalQuestion ?? "Approve this step?",
+                    previewText: ran.result.output,
+                  });
+                }
                 results.push({
                   type: "tool_result",
                   tool_use_id: call.id,
-                  content: `The run of "${ran.result.agentName}" PAUSED at a Human Approval step and is now waiting in the user's Inbox. Tell the user it is waiting for their approval in the Inbox — it has NOT finished yet.`,
+                  content: `The run of "${ran.result.agentName}" PAUSED at a Human Approval step. An Approve/Reject card is shown to the user right in this chat (the run also waits in their Inbox). Tell the user to decide in the card — the run has NOT finished yet.`,
                 });
               } else {
                 results.push({

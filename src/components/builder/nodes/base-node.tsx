@@ -45,6 +45,9 @@ export const NODE_ACCENTS: Record<NodeKind, { tile: string; ring: string; label:
   fromfile: { tile: "bg-violet-500/12 text-violet-600 dark:text-violet-400", ring: "border-violet-500/40", label: "Extract from File", plain: "text-violet-600 dark:text-violet-400" },
   compression: { tile: "bg-yellow-500/15 text-yellow-700 dark:text-yellow-400", ring: "border-yellow-500/40", label: "Compression", plain: "text-yellow-700 dark:text-yellow-400" },
   editimage: { tile: "bg-pink-500/12 text-pink-600 dark:text-pink-400", ring: "border-pink-500/40", label: "Edit Image", plain: "text-pink-600 dark:text-pink-400" },
+  datatable: { tile: "bg-teal-500/12 text-teal-600 dark:text-teal-400", ring: "border-teal-500/40", label: "Data Table", plain: "text-teal-600 dark:text-teal-400" },
+  evaluationtrigger: { tile: "bg-amber-500/15 text-amber-700 dark:text-amber-400", ring: "border-amber-500/40", label: "Evaluation Trigger", plain: "text-amber-700 dark:text-amber-400" },
+  evaluation: { tile: "bg-indigo-500/12 text-indigo-600 dark:text-indigo-400", ring: "border-indigo-500/40", label: "Evaluation", plain: "text-indigo-600 dark:text-indigo-400" },
 };
 
 interface BaseNodeProps {

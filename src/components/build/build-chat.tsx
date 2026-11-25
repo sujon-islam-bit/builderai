@@ -34,6 +34,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
+import { ApprovalCard } from "@/components/chat/approval-card";
 import { deleteBuilderChat, getBuilderChat, renameBuilderChat } from "@/lib/actions/build-chat";
 import { cn } from "@/lib/utils";
 
@@ -51,11 +52,23 @@ export interface BuildChatMessage {
   createdAgentName: string | null;
 }
 
+export interface PendingApprovalInfo {
+  approvalId: string;
+  agentName: string;
+  nodeLabel: string;
+  question: string;
+  previewText: string;
+}
+
 interface LocalMessage extends BuildChatMessage {
   streaming?: boolean;
   steps: string[];
   thoughtSeconds: number | null;
   startedAt: number | null;
+  /** A run started from this message paused for approval (item 10). Only
+   * set on live-streamed messages; after a reload the run waits in the
+   * Inbox instead. */
+  approval?: PendingApprovalInfo | null;
 }
 
 const CONNECTORS = [
@@ -319,6 +332,7 @@ export function BuildChat({
             | { type: "text"; text: string }
             | { type: "step"; label: string }
             | { type: "created"; agentId: string; name: string }
+            | { type: "approval"; approvalId: string; agentName: string; nodeLabel: string; question: string; previewText: string }
             | { type: "done"; chatId: string }
             | { type: "error"; message: string };
           if (event.type === "chat") {
@@ -335,6 +349,16 @@ export function BuildChat({
             patchAssistant((m) => ({ ...m, steps: [...m.steps, event.label] }));
           } else if (event.type === "created") {
             patchAssistant({ createdAgentId: event.agentId, createdAgentName: event.name });
+          } else if (event.type === "approval") {
+            patchAssistant({
+              approval: {
+                approvalId: event.approvalId,
+                agentName: event.agentName,
+                nodeLabel: event.nodeLabel,
+                question: event.question,
+                previewText: event.previewText,
+              },
+            });
           } else if (event.type === "error") {
             setError(event.message);
           }
@@ -533,6 +557,18 @@ export function BuildChat({
                           <Link href={`/agents/${m.createdAgentId}`}>Open in builder</Link>
                         </Button>
                       </div>
+                    </div>
+                  ) : null}
+                  {m.approval ? (
+                    <div className="mt-2.5">
+                      <ApprovalCard
+                        approvalId={m.approval.approvalId}
+                        agentName={m.approval.agentName}
+                        nodeLabel={m.approval.nodeLabel}
+                        question={m.approval.question}
+                        previewText={m.approval.previewText}
+                        showOutcome
+                      />
                     </div>
                   ) : null}
                   {m.content && !m.streaming ? <MessageActions content={m.content} /> : null}

@@ -15,11 +15,13 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { actionErrorMessage } from "@/components/dashboard/action-errors";
+import { getPendingApprovalForConversation, type PendingApprovalSummary } from "@/lib/actions/approvals";
 import { type ConversationSummary, deleteConversation, listConversations } from "@/lib/actions/conversations";
 import { formatRelative } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { ApprovalCard } from "./approval-card";
 import { ChatMessage } from "./chat-message";
-import { type AgentChat } from "./use-agent-chat";
+import { RUN_FINISHED_EVENT, type AgentChat, type RunFinishedDetail } from "./use-agent-chat";
 
 interface ChatPanelProps {
   agentId: string;
@@ -110,6 +112,65 @@ function HistoryMenu({ agentId, chat }: { agentId: string; chat: AgentChat }) {
     </DropdownMenu>
   );
 }
+/**
+ * The inline Approve/Reject card (item 10): when a run in this conversation
+ * pauses at a Human Approval step, the pending approval appears here, under
+ * the messages. It is re-checked whenever a run finishes in this
+ * conversation and whenever the conversation changes, so it also survives
+ * a page reload; deciding reloads the messages (the continuation lands as
+ * a normal reply) and re-checks for a chained approval.
+ */
+function PendingApprovalCard({ chat }: { chat: AgentChat }) {
+  const conversationId = chat.conversationId;
+  const [pending, setPending] = useState<PendingApprovalSummary | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  useEffect(() => {
+    if (!conversationId) {
+      setPending(null);
+      return;
+    }
+    let live = true;
+    getPendingApprovalForConversation(conversationId)
+      .then((row) => {
+        if (live) setPending(row);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [conversationId, refreshKey]);
+
+  useEffect(() => {
+    const onFinished = (event: Event) => {
+      const detail = (event as CustomEvent<RunFinishedDetail>).detail;
+      if (detail?.conversationId && detail.conversationId === conversationId) {
+        setRefreshKey((k) => k + 1);
+      }
+    };
+    window.addEventListener(RUN_FINISHED_EVENT, onFinished);
+    return () => window.removeEventListener(RUN_FINISHED_EVENT, onFinished);
+  }, [conversationId]);
+
+  if (!conversationId || !pending) return null;
+  return (
+    <div className="shrink-0 px-3 pb-2">
+      <ApprovalCard
+        key={pending.id}
+        approvalId={pending.id}
+        agentName={pending.agentName}
+        nodeLabel={pending.nodeLabel}
+        question={pending.question}
+        previewText={pending.previewText}
+        onDecided={async () => {
+          await chat.loadConversation(conversationId);
+          setRefreshKey((k) => k + 1);
+        }}
+      />
+    </div>
+  );
+}
+
 /** History and "New chat": shown in both header styles. */
 function ChatControls({ agentId, chat }: { agentId: string; chat: AgentChat }) {
   return (
@@ -206,6 +267,8 @@ export function ChatPanel({ agentId, chat, welcomeMessage, blockingError, toolId
           </div>
         )}
       </div>
+
+      <PendingApprovalCard chat={chat} />
 
         <form
           className={plain ? "px-4 pt-2 pb-4" : "border-t p-3"}

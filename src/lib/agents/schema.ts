@@ -38,6 +38,10 @@ export const HANDLES = {
   kept: "kept",
   /** Filter node: items that do not pass */
   discarded: "discarded",
+  /** Evaluation "Check If Evaluating": the run started from an evaluation */
+  evaluationBranch: "evaluation",
+  /** Evaluation "Check If Evaluating": an ordinary run */
+  normalBranch: "normal",
 } as const;
 
 const label = z.string().trim().min(1, "Label is required").max(80);
@@ -624,6 +628,68 @@ export const editimageNodeDataSchema = z.object({
 });
 export type EditimageNodeData = z.infer<typeof editimageNodeDataSchema>;
 
+/* — Data Table block (clone item 4 remainder, 2026-11-25) —
+   Reads and writes the user's own data tables (Overview → Data tables),
+   like n8n's Data Table node: get / insert / update / delete rows, with an
+   optional single-column equals filter. Values are {{templates}}. */
+export const datatableNodeDataSchema = z.object({
+  ...noteFields,
+  label,
+  /** The user's data table (DataTable row id); "" = not chosen yet */
+  tableId: z.string().max(100).default(""),
+  operation: z.enum(["get", "insert", "update", "delete"]).default("get"),
+  /** Filter for get/update/delete: only rows whose column equals the value */
+  filterColumn: z.string().max(120).default(""),
+  filterValue: z.string().max(2000).default(""),
+  /** Insert/Update values, one per line: column = value ({{templates}} ok) */
+  valuesText: z.string().max(10_000).default(""),
+  /** Get: the most rows to hand back */
+  limit: z.number().int().min(1).max(1000).default(100),
+});
+export type DatatableNodeData = z.infer<typeof datatableNodeDataSchema>;
+
+/* — Evaluation blocks (clone item 9, 2026-11-25) —
+   n8n's evaluation pair: a trigger that feeds a test dataset (one of the
+   user's data tables) through the workflow row by row, and an Evaluation
+   block that logs inputs/outputs, scores quality with a metric, or routes
+   on "is this an evaluation run?". Scores and logged values land in the
+   editor's Evaluations tab, never in the dataset table. */
+export const evaluationtriggerNodeDataSchema = z.object({
+  ...noteFields,
+  label,
+  /** The data table holding the test dataset (DataTable row id) */
+  tableId: z.string().max(100).default(""),
+  /** Cap how many dataset rows one evaluation run processes */
+  limitRows: z.boolean().default(false),
+  maxRows: z.number().int().min(1).max(200).default(10),
+});
+export type EvaluationtriggerNodeData = z.infer<typeof evaluationtriggerNodeDataSchema>;
+
+export const evaluationNodeDataSchema = z.object({
+  ...noteFields,
+  label,
+  operation: z
+    .enum(["setinputs", "setoutputs", "setmetrics", "checkevaluating"])
+    .default("setoutputs"),
+  /** Set Inputs / Set Outputs: "name = value" lines ({{templates}} ok) */
+  valuesText: z.string().max(10_000).default(""),
+  /** Set Metrics: which score to compute */
+  metric: z
+    .enum(["correctness", "helpfulness", "similarity", "categorization", "toolsused", "custom"])
+    .default("correctness"),
+  /** Set Metrics: the reference answer and the workflow's answer (templates) */
+  expectedAnswer: z.string().max(4000).default(""),
+  actualAnswer: z.string().max(4000).default("{{text}}"),
+  /** Set Metrics (AI metrics): the judge prompt; {expected_answer} and
+   * {actual_answer} are replaced before sending */
+  prompt: z.string().max(8000).default(""),
+  /** Set Metrics (AI metrics): the score's name in the results table */
+  metricName: z.string().max(80).default(""),
+  /** Set Metrics (Custom): "name = value" lines; values must be numbers */
+  customMetricsText: z.string().max(10_000).default(""),
+});
+export type EvaluationNodeData = z.infer<typeof evaluationNodeDataSchema>;
+
 const nodeBase = { id: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/, "Invalid node id"), position };
 
 export const graphNodeSchema = z.discriminatedUnion("type", [
@@ -664,6 +730,9 @@ export const graphNodeSchema = z.discriminatedUnion("type", [
   z.object({ ...nodeBase, type: z.literal("fromfile"), data: fromfileNodeDataSchema }),
   z.object({ ...nodeBase, type: z.literal("compression"), data: compressionNodeDataSchema }),
   z.object({ ...nodeBase, type: z.literal("editimage"), data: editimageNodeDataSchema }),
+  z.object({ ...nodeBase, type: z.literal("datatable"), data: datatableNodeDataSchema }),
+  z.object({ ...nodeBase, type: z.literal("evaluationtrigger"), data: evaluationtriggerNodeDataSchema }),
+  z.object({ ...nodeBase, type: z.literal("evaluation"), data: evaluationNodeDataSchema }),
 ]);
 
 export const graphEdgeSchema = z.object({
@@ -679,11 +748,25 @@ export const graphSettingsSchema = z.object({
   recursionLimit: z.number().int().min(5).max(150),
 });
 
+export const stickyNoteColorSchema = z.enum(["yellow", "beige", "pink", "green", "blue", "lavender", "grey", "rainbow"]);
+
+/** A sticky note on the canvas (n8n-style). Notes never run — they only document the workflow. */
+export const stickyNoteSchema = z.object({
+  id: z.string().min(1).max(200),
+  x: z.number().min(-20000).max(20000),
+  y: z.number().min(-20000).max(20000),
+  w: z.number().min(60).max(4000),
+  h: z.number().min(40).max(4000),
+  color: stickyNoteColorSchema.default("yellow"),
+  text: z.string().max(5000).default(""),
+});
+
 export const agentGraphSchema = z.object({
   version: z.literal(1),
   nodes: z.array(graphNodeSchema).max(100),
   edges: z.array(graphEdgeSchema).max(400),
   settings: graphSettingsSchema,
+  notes: z.array(stickyNoteSchema).max(100).default([]),
 });
 
 export type StartNodeData = z.infer<typeof startNodeDataSchema>;
@@ -711,6 +794,8 @@ export type FormNodeData = z.infer<typeof formNodeDataSchema>;
 export type GraphNode = z.infer<typeof graphNodeSchema>;
 export type GraphEdge = z.infer<typeof graphEdgeSchema>;
 export type GraphSettings = z.infer<typeof graphSettingsSchema>;
+export type StickyNote = z.infer<typeof stickyNoteSchema>;
+export type StickyNoteColor = z.infer<typeof stickyNoteColorSchema>;
 export type AgentGraph = z.infer<typeof agentGraphSchema>;
 export type NodeKind = GraphNode["type"];
 
@@ -752,6 +837,9 @@ export type NodeDataByKind = {
   fromfile: FromfileNodeData;
   compression: CompressionNodeData;
   editimage: EditimageNodeData;
+  datatable: DatatableNodeData;
+  evaluationtrigger: EvaluationtriggerNodeData;
+  evaluation: EvaluationNodeData;
 };
 
 /**

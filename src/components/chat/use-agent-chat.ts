@@ -47,6 +47,19 @@ async function* readServerSentEvents(body: ReadableStream<Uint8Array>): AsyncGen
   }
 }
 
+/**
+ * The transcript a saved message renders from. A run whose reply came from
+ * a non-LLM step (e.g. a Set block after an approval) records a trace with
+ * notices but no text part — the reply text lives only in `content`, and
+ * the renderer shows parts only, so without this the reply would vanish
+ * on reload. Append it as a text part whenever the trace has none.
+ */
+function transcriptWithReply(stored: Transcript | null | undefined, content: string): Transcript {
+  const base = stored ?? emptyTranscript();
+  if (!content.trim() || base.parts.some((p) => p.kind === "text" && p.text.trim())) return base;
+  return { ...base, parts: [...base.parts, { kind: "text", nodeId: "", text: content }] };
+}
+
 interface UseAgentChatOptions {
   agentId: string;
   /** Current canvas, so the chat runs unsaved edits */
@@ -182,7 +195,7 @@ export function useAgentChat({ agentId, getGraph, onEvents, source }: UseAgentCh
           id: m.id,
           role: m.role,
           content: m.content,
-          transcript: m.role === "assistant" ? (m.transcript ?? { ...emptyTranscript(), parts: [{ kind: "text", nodeId: "", text: m.content }] }) : undefined,
+          transcript: m.role === "assistant" ? transcriptWithReply(m.transcript, m.content) : undefined,
           status: "done",
         })),
       );

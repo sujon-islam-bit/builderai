@@ -83,7 +83,11 @@ export function evalCondition(operator: ConditionOperator, text: string, value: 
 
 /** {{input}}, {{text}}, {{lastOutput}} and {{varName}} placeholders. */
 export function renderTemplate(template: string, state: RunStateType): string {
-  return template.replace(/\{\{\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\}\}/g, (_match, name: string) => {
+  const withUserVars = template.replace(
+    /\{\{\s*\$?vars\.([A-Za-z0-9_.-]+)\s*\}\}/g,
+    (_match, key: string) => state.userVars?.[key] ?? "",
+  );
+  return withUserVars.replace(/\{\{\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\}\}/g, (_match, name: string) => {
     if (name === "input") return state.input;
     if (name === "text") return state.text || state.input;
     if (name === "lastOutput") return state.lastOutput;

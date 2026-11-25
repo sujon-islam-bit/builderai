@@ -60,6 +60,13 @@ export const RunState = Annotation.Root({
   /** Named values set by Set blocks, readable via {{name}} templates */
   vars: Annotation<Record<string, string>>({ reducer: merge, default: () => ({}) }),
 
+  /** The user's saved Variables (n8n-style), loaded at run start and
+   * readable via {{$vars.key}} templates in every node's text fields. */
+  userVars: Annotation<Record<string, string>>({
+    reducer: (_, next) => next,
+    default: () => ({}),
+  }),
+
   /** Branch handle chosen by each If / Switch / Loop node */
   branchChoice: Annotation<Record<string, string>>({ reducer: merge, default: () => ({}) }),
 
@@ -82,7 +89,41 @@ export const RunState = Annotation.Root({
     reducer: (_, next) => next,
     default: () => null,
   }),
+
+  /** Evaluation collector (item 9): Evaluation blocks log inputs, outputs
+   * and metric scores here; the evaluation runner reads it after each
+   * dataset row's run. `active` is seeded by the runner (via the run's
+   * initial state) — ordinary runs leave it false and the blocks no-op. */
+  evaluation: Annotation<EvaluationCollector>({
+    reducer: (left, right) => ({
+      active: left.active || right.active,
+      metrics: { ...left.metrics, ...right.metrics },
+      outputs: { ...left.outputs, ...right.outputs },
+      inputs: { ...left.inputs, ...right.inputs },
+      aiMetric: right.aiMetric ?? left.aiMetric,
+      toolsUsed: left.toolsUsed || right.toolsUsed,
+    }),
+    default: () => ({ active: false, metrics: {}, outputs: {}, inputs: {}, toolsUsed: false }),
+  }),
 });
+
+/** What one run collected for the Evaluations tab. */
+export interface EvaluationCollector {
+  active: boolean;
+  metrics: Record<string, number>;
+  outputs: Record<string, string>;
+  inputs: Record<string, string>;
+  /** An AI-judged metric waiting for the runner to score after the run */
+  aiMetric?: {
+    name: string;
+    metric: "correctness" | "helpfulness";
+    expected: string;
+    actual: string;
+    prompt: string;
+  };
+  /** Any tool block ran during this run (the "Tools Used" metric) */
+  toolsUsed: boolean;
+}
 
 export type RunStateType = typeof RunState.State;
 export type RunStateUpdate = typeof RunState.Update;

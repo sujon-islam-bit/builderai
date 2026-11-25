@@ -132,10 +132,16 @@ model Agent {
   /// Published from the editor (n8n-style): scheduled automations only fire
   /// for published workflows. Existing rows were backfilled to true.
   published     Boolean        @default(false)
+  /// "workflow" = a canvas workflow; "agent" = a standalone agent built in
+  /// the Agents studio (n8n's Agents product). Both are the same row/graph.
+  kind          String         @default("workflow")
   /// Owning project (n8n-style spaces): null = the user's Personal space.
   projectId     String?
   project       Project?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
   triggers      AgentTrigger[]
+  versions      AgentVersion[]
+  knowledge     AgentKnowledge[]
+  evaluations   EvaluationRun[]
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
   conversations Conversation[]
@@ -143,6 +149,22 @@ model Agent {
 
   @@index([userId, updatedAt])
   @@map("agent")
+}
+
+/// One saved snapshot of an agent's canvas (n8n-style version history).
+/// kind "save" = the state before a save overwrote it; "publish" = the state
+/// that was live when the workflow was published (the publish timeline).
+model AgentVersion {
+  id        String   @id @default(cuid())
+  agentId   String
+  agent     Agent    @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  userId    String
+  graph     Json
+  kind      String   @default("save")
+  createdAt DateTime @default(now())
+
+  @@index([agentId, createdAt])
+  @@map("agent_version")
 }
 
 model Conversation {
@@ -481,4 +503,41 @@ model DataTableRow {
 
   @@index([tableId, createdAt])
   @@map("data_table_row")
+}
+
+/// One knowledge file of a standalone agent: the text the agent can search.
+/// Uploaded in the studio's Knowledge tab (TXT/MD/CSV); the text is given to
+/// the agent at run time.
+/// One evaluation of a workflow against a test dataset (n8n-style
+/// Evaluations, item 9): the workflow ran once per dataset row; each result
+/// row keeps the row's input plus the inputs/outputs/metrics the run's
+/// Evaluation blocks logged. Scores show in the editor's Evaluations tab.
+model EvaluationRun {
+  id        String   @id @default(cuid())
+  agentId   String
+  agent     Agent    @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  userId    String
+  /// The dataset table the rows came from (kept as id + name snapshot; the
+  /// table itself may be renamed or deleted later).
+  tableId   String?
+  tableName String   @default("")
+  /// Result rows: [{ input, runId, status, error, inputs, outputs, metrics }]
+  results   Json
+  createdAt DateTime @default(now())
+
+  @@index([agentId, createdAt])
+  @@map("evaluation_run")
+}
+
+model AgentKnowledge {
+  id        String   @id @default(cuid())
+  agentId   String
+  agent     Agent    @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  userId    String
+  name      String
+  content   String   @db.Text
+  createdAt DateTime @default(now())
+
+  @@index([agentId])
+  @@map("agent_knowledge")
 }

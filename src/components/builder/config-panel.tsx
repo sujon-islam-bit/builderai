@@ -24,6 +24,9 @@ import {
   XmlConfig,
 } from "./config/data-configs";
 import { FormConfig } from "./config/form-config";
+import { DatatableConfig } from "./config/datatable-config";
+import { EvaluationConfig } from "./config/evaluation-config";
+import { EvaluationtriggerConfig } from "./config/evaluationtrigger-config";
 import { GmailConfig } from "./config/gmail-config";
 import { WebhookConfig } from "./config/webhook-config";
 import { GraphSettingsPanel } from "./config/graph-settings";
@@ -229,9 +232,18 @@ export function ConfigPanel(props: ConfigPanelProps) {
     case "editimage":
       body = <EditimageConfig data={selected.data} onChange={update} />;
       break;
+    case "datatable":
+      body = <DatatableConfig data={selected.data} onChange={update} />;
+      break;
+    case "evaluationtrigger":
+      body = <EvaluationtriggerConfig data={selected.data} onChange={update} />;
+      break;
+    case "evaluation":
+      body = <EvaluationConfig data={selected.data} onChange={update} />;
+      break;
   }
 
-  const accent = NODE_ACCENTS[selected.type];
+  const accent = NODE_ACCENTS[selected.type as keyof typeof NODE_ACCENTS] ?? NODE_ACCENTS.agent;
 
   return (
     <div className="grid gap-6">

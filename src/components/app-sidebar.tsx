@@ -25,6 +25,7 @@ import { useEffect, useState } from "react";
 import { deleteConversation, listUserChats, renameConversation } from "@/lib/actions/conversations";
 import { getSidebarInfo, type SidebarInfo } from "@/lib/actions/sidebar";
 import { confirmLeave } from "@/components/builder/unsaved-changes";
+import { CommandPalette } from "@/components/command-palette";
 import { SidebarChatRow } from "@/components/sidebar-chat-row";
 import { SidebarCreateMenu } from "@/components/sidebar-create-menu";
 import { Button } from "@/components/ui/button";
@@ -150,9 +151,15 @@ export function AppSidebar({ flush = false }: { flush?: boolean }) {
             )}
           >
             <SidebarCreateMenu />
-            <span className="inline-flex size-8 shrink-0 items-center justify-center text-muted-foreground">
+            <button
+              type="button"
+              title="Open command palette"
+              aria-label="Open command palette"
+              onClick={() => window.dispatchEvent(new Event("builderai:open-palette"))}
+              className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
               <SearchIcon className="size-[18px]" />
-            </span>
+            </button>
           </div>
           <button
             type="button"
@@ -200,7 +207,7 @@ export function AppSidebar({ flush = false }: { flush?: boolean }) {
                 View all
               </Link>
             </div>
-            <nav className="grid gap-0.5">
+            <nav className="grid grid-cols-[minmax(0,1fr)] gap-0.5">
               {info.recentChats.map((chat) => (
                 <SidebarChatRow key={chat.id} chat={chat} />
               ))}
@@ -213,7 +220,7 @@ export function AppSidebar({ flush = false }: { flush?: boolean }) {
             <p className="px-2 pb-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase sidebar-closed:hidden">
               Projects
             </p>
-            <nav className="grid gap-0.5">
+            <nav className="grid grid-cols-[minmax(0,1fr)] gap-0.5">
               {info.projects.map((project) => (
                 <Row
                   key={project.id}
@@ -247,6 +254,7 @@ export function AppSidebar({ flush = false }: { flush?: boolean }) {
           </span>
         </div>
       </aside>
+      <CommandPalette />
     </>
   );
 }

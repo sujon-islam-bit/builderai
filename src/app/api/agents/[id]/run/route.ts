@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
+import { getAgentKnowledgeText } from "@/lib/agents/knowledge";
 import { getAgentForUser } from "@/lib/agents/data";
 import { agentGraphSchema, parseAgentGraph } from "@/lib/agents/schema";
 import { prisma } from "@/lib/prisma";
@@ -211,8 +212,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         try {
           send({ type: "run_start", conversationId });
 
+const knowledgeText = agent.kind === "agent" ? await getAgentKnowledgeText(agent.id) : "";
           const run = runAgentGraph({
     userId: user.id,
+projectId: agent.projectId,
             graph,
             input: body.data.message,
             conversationId,
@@ -221,6 +224,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
             timeoutMs: RUN_TIMEOUT_MS,
             toolFilter,
             maxToolCallsPerRun: adminSettings.limits.maxToolCallsPerRun,
+            ...(knowledgeText ? { knowledgeText } : {}),
             ...(byokClient ? { anthropic: byokClient } : {}),
           });
           let step = await run.next();
@@ -276,7 +280,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
             runFinished = true;
             send({
               type: "done",
-              output: partialText || "This run is waiting for approval — it continues from the Inbox.",
+              output: partialText || "This run is waiting for your approval — use the card below, or decide later from the Inbox.",
               conversationId,
             });
             return;

@@ -34,6 +34,8 @@ import {
 } from "./nodes/data-nodes";
 import { createCompressionNode, createEditimageNode, createFromfileNode, createTofileNode } from "./nodes/file-nodes";
 import { createGmailNode } from "./nodes/gmail-node";
+import { createDatatableNode } from "./nodes/datatable-node";
+import { createEvaluationNode } from "./nodes/evaluation-node";
 import { createEndNode, createRouterNode } from "./nodes/router-node";
 import { createToolsNode } from "./nodes/tools-node";
 import { RunState, type RunStateType } from "./state";
@@ -61,6 +63,12 @@ export function compileAgentGraph(graph: AgentGraph, ctx: RuntimeContext) {
   const keyFor = (id: string): string => {
     const node = nodeById(graph, id);
     if (!node) return END;
+    // Evaluation: "Check If Evaluating" branches; the other operations are
+    // plain steps. The evaluation trigger is an entry node, never a target
+    // (it falls through to END like the Webhook/Form triggers).
+    if (node.type === "evaluation") {
+      return node.data.operation === "checkevaluating" ? `branch__${id}` : `logic__${id}`;
+    }
     switch (node.type) {
       case "agent":
         return agentKey(id);
@@ -97,6 +105,7 @@ export function compileAgentGraph(graph: AgentGraph, ctx: RuntimeContext) {
       case "fromfile":
       case "compression":
       case "editimage":
+      case "datatable":
         return `logic__${id}`;
       case "stop":
         return `stop__${id}`;
@@ -160,6 +169,8 @@ export function compileAgentGraph(graph: AgentGraph, ctx: RuntimeContext) {
                 ? [...node.data.categories.map((c) => c.id), HANDLES.other]
                 : node.type === "filter"
                   ? [HANDLES.kept, HANDLES.discarded]
+                  : node.type === "evaluation" && node.data.operation === "checkevaluating"
+                    ? [HANDLES.evaluationBranch, HANDLES.normalBranch]
               : isResumedGmail
                 ? [HANDLES.approved]
                 : [HANDLES.out];
@@ -360,6 +371,31 @@ export function compileAgentGraph(graph: AgentGraph, ctx: RuntimeContext) {
         const resumed = ctx.resume?.nodeId === node.id && ctx.resume.handle === HANDLES.approved;
         builder.addEdge(key, resumed ? targetOf(node.id, HANDLES.approved) : END);
       } else {
+        builder.addEdge(key, targetOf(node.id, HANDLES.out));
+      }
+    }
+
+    if (node.type === "datatable") {
+      const key = `logic__${node.id}`;
+      builder.addNode(key, createDatatableNode({ nodeId: node.id, data: node.data, ctx }));
+      builder.addEdge(key, targetOf(node.id, HANDLES.out));
+    }
+
+    if (node.type === "evaluation") {
+      if (node.data.operation === "checkevaluating") {
+        const key = `branch__${node.id}`;
+        builder.addNode(key, createEvaluationNode({ nodeId: node.id, data: node.data }));
+        builder.addConditionalEdges(
+          key,
+          (state: RunStateType) => state.branchChoice[node.id] ?? HANDLES.normalBranch,
+          {
+            [HANDLES.evaluationBranch]: targetOf(node.id, HANDLES.evaluationBranch),
+            [HANDLES.normalBranch]: targetOf(node.id, HANDLES.normalBranch),
+          },
+        );
+      } else {
+        const key = `logic__${node.id}`;
+        builder.addNode(key, createEvaluationNode({ nodeId: node.id, data: node.data }));
         builder.addEdge(key, targetOf(node.id, HANDLES.out));
       }
     }

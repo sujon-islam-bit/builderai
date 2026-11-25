@@ -38,8 +38,8 @@ export interface ParkApprovalInput {
  * is stored on the approval row. The caller marks the run "waiting" and
  * does NOT settle the credit.
  */
-export async function parkApproval(input: ParkApprovalInput) {
-  await prisma.approvalRequest.create({
+export async function parkApproval(input: ParkApprovalInput): Promise<string> {
+  const row = await prisma.approvalRequest.create({
     data: {
       userId: input.userId,
       runId: input.runId,
@@ -57,7 +57,9 @@ export async function parkApproval(input: ParkApprovalInput) {
       creditSource: input.credit?.source ?? null,
       hadReply: input.hadReply,
     },
+    select: { id: true },
   });
+  return row.id;
 }
 
 /**
@@ -111,7 +113,7 @@ export async function resumeApproval(
   const [userRow, adminSettings, agent] = await Promise.all([
     prisma.user.findUnique({ where: { id: userId }, select: { plan: true, suspended: true } }),
     getAdminSettings(),
-    row.agentId ? prisma.agent.findUnique({ where: { id: row.agentId }, select: { disabled: true } }) : null,
+    row.agentId ? prisma.agent.findUnique({ where: { id: row.agentId }, select: { disabled: true, projectId: true } }) : null,
   ]);
   if (userRow?.suspended) {
     await failRun("This account is suspended, so the run could not continue.");
@@ -154,6 +156,7 @@ export async function resumeApproval(
   try {
     const run = runAgentGraph({
     userId: userId,
+projectId: agent?.projectId ?? null,
       graph,
       input: snapshot.input,
       conversationId: row.conversationId ?? `workflow:${row.runId}`,

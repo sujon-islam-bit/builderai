@@ -1,6 +1,6 @@
 "use client";
 
-import { Handle, type NodeProps, Position, useUpdateNodeInternals } from "@xyflow/react";
+import { Handle, NodeResizer, type NodeProps, Position, useUpdateNodeInternals } from "@xyflow/react";
 import {
   AlignLeftIcon,
   ArchiveIcon,
@@ -27,6 +27,8 @@ import {
   BracesIcon,
   CopyXIcon,
   FilterIcon,
+  FlaskConicalIcon,
+  GaugeIcon,
   KeyRoundIcon,
   ListFilterIcon,
   ListTreeIcon,
@@ -34,14 +36,17 @@ import {
   PilcrowIcon,
   SlidersHorizontalIcon,
   SplitIcon,
+  PaletteIcon,
   SquareIcon,
+  TableIcon,
+  Trash2Icon,
   TagsIcon,
   TimerIcon,
   UserCheckIcon,
   WebhookIcon,
   WrenchIcon,
 } from "lucide-react";
-import { memo, useEffect } from "react";
+import { memo, useCallback, useEffect, useState } from "react";
 import { getModelInfo } from "@/lib/agents/models";
 import { HANDLES, type FromfileNodeData, type TofileNodeData } from "@/lib/agents/schema";
 import { getToolCatalogEntry } from "@/lib/tools/catalog";
@@ -64,6 +69,9 @@ import type {
   MarkdownFlowNode,
   RenamekeysFlowNode,
   SortFlowNode,
+  DatatableFlowNode,
+  EvaluationFlowNode,
+  EvaluationtriggerFlowNode,
   SplitoutFlowNode,
   XmlFlowNode,
   FormFlowNode,
@@ -84,8 +92,10 @@ import type {
   ToolFlowNode,
   WaitFlowNode,
   WebhookFlowNode,
+  NoteFlowNode,
 } from "../flow-types";
 import { toolIcon } from "../tool-icons";
+import { useNodeActions } from "../builder-context";
 import { BaseNode, HandleLabel } from "./base-node";
 
 /* ── Start ── */
@@ -579,6 +589,60 @@ export const SortNode = memo(function SortNode({ id, data, selected }: NodeProps
   );
 });
 
+const DATATABLE_OP_LABELS: Record<string, string> = {
+  get: "Get rows",
+  insert: "Insert row",
+  update: "Update rows",
+  delete: "Delete rows",
+};
+
+export const DatatableNode = memo(function DatatableNode({ id, data, selected }: NodeProps<DatatableFlowNode>) {
+  return (
+    <BaseNode id={id} kind="datatable" icon={TableIcon} title={data.label} subtitle={DATATABLE_OP_LABELS[data.operation] ?? "Get rows"} selected={selected} variant="icon">
+      <Handle type="target" position={Position.Left} id={HANDLES.in} />
+      <Handle type="source" position={Position.Right} id={HANDLES.out} />
+    </BaseNode>
+  );
+});
+
+export const EvaluationtriggerNode = memo(function EvaluationtriggerNode({ id, data, selected }: NodeProps<EvaluationtriggerFlowNode>) {
+  return (
+    <BaseNode id={id} kind="evaluationtrigger" icon={FlaskConicalIcon} title={data.label} subtitle="When fetching a dataset row" selected={selected} variant="icon">
+      <Handle type="source" position={Position.Right} id={HANDLES.out} />
+    </BaseNode>
+  );
+});
+
+const EVALUATION_OP_LABELS: Record<string, string> = {
+  setinputs: "Set Inputs",
+  setoutputs: "Set Outputs",
+  setmetrics: "Set Metrics",
+  checkevaluating: "Check If Evaluating",
+};
+
+export const EvaluationNode = memo(function EvaluationNode({ id, data, selected }: NodeProps<EvaluationFlowNode>) {
+  if (data.operation === "checkevaluating") {
+    return (
+      <BaseNode id={id} kind="evaluation" icon={GaugeIcon} title={data.label} subtitle="Check If Evaluating" selected={selected} variant="icon">
+        <Handle type="target" position={Position.Left} id={HANDLES.in} />
+        <StackedHandles
+          rows={[
+            { id: HANDLES.evaluationBranch, label: "Evaluation" },
+            { id: HANDLES.normalBranch, label: "Normal" },
+          ]}
+          handleClassName="border-indigo-500/70!"
+        />
+      </BaseNode>
+    );
+  }
+  return (
+    <BaseNode id={id} kind="evaluation" icon={GaugeIcon} title={data.label} subtitle={EVALUATION_OP_LABELS[data.operation] ?? "Set Outputs"} selected={selected} variant="icon">
+      <Handle type="target" position={Position.Left} id={HANDLES.in} />
+      <Handle type="source" position={Position.Right} id={HANDLES.out} />
+    </BaseNode>
+  );
+});
+
 export const RenamekeysNode = memo(function RenamekeysNode({ id, data, selected }: NodeProps<RenamekeysFlowNode>) {
   return (
     <BaseNode id={id} kind="renamekeys" icon={KeyRoundIcon} title={data.label} subtitle="Rename keys" selected={selected} variant="icon">
@@ -668,6 +732,92 @@ export const EditimageNode = memo(function EditimageNode({ id, data, selected }:
 });
 
 
+/* ── Sticky note (canvas-only, never runs) ── */
+
+const NOTE_COLORS: Record<string, { bg: string; text: string }> = {
+  yellow: { bg: "#fef3c7", text: "#713f12" },
+  beige: { bg: "#ede6da", text: "#44403c" },
+  pink: { bg: "#fce7f3", text: "#831843" },
+  green: { bg: "#dcfce7", text: "#14532d" },
+  blue: { bg: "#dbeafe", text: "#1e3a8a" },
+  lavender: { bg: "#ede9fe", text: "#4c1d95" },
+  grey: { bg: "#e5e7eb", text: "#1f2937" },
+  rainbow: { bg: "linear-gradient(135deg,#fde68a,#fbcfe8 55%,#bfdbfe)", text: "#1f2937" },
+};
+const NOTE_COLOR_ORDER = ["yellow", "beige", "pink", "green", "blue", "lavender", "grey", "rainbow"] as const;
+
+export const StickyNoteNode = memo(function StickyNoteNode({ id, data, selected }: NodeProps<NoteFlowNode>) {
+  const { onDeleteNode, onUpdateNodeData } = useNodeActions();
+  const editable = !!onUpdateNodeData;
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(data.text);
+  const [colorsOpen, setColorsOpen] = useState(false);
+  const colors = NOTE_COLORS[data.color] ?? NOTE_COLORS.yellow;
+
+  const focusEditor = useCallback((el: HTMLTextAreaElement | null) => {
+    if (el) setTimeout(() => { el.focus(); el.select(); }, 30);
+  }, []);
+
+  function commit() {
+    setEditing(false);
+    if (draft !== data.text) onUpdateNodeData?.(id, { text: draft });
+  }
+
+  return (
+    <div
+      className={cn("relative flex h-full w-full flex-col rounded-lg shadow-md", selected && "ring-2 ring-foreground/50")}
+      style={{ background: colors.bg, color: colors.text }}
+      onDoubleClick={() => { if (editable) { setDraft(data.text); setEditing(true); } }}
+    >
+      <NodeResizer isVisible={!!selected && editable} minWidth={120} minHeight={80} lineClassName="!border-foreground/40" handleClassName="!size-2.5 !rounded-full !bg-foreground/50 !border-none" />
+      {selected && editable && !editing && (
+        <div className="nodrag absolute -top-10 right-0 z-10 flex items-center gap-1 rounded-full border bg-card p-1 shadow-md">
+          <button type="button" aria-label="Change color" title="Change color" onClick={() => setColorsOpen((v) => !v)} className="rounded-full p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground">
+            <PaletteIcon className="size-4" />
+          </button>
+          <button type="button" aria-label="Delete note" title="Delete note" onClick={() => onDeleteNode?.(id)} className="rounded-full p-1.5 text-muted-foreground hover:bg-muted hover:text-destructive">
+            <Trash2Icon className="size-4" />
+          </button>
+          {colorsOpen && (
+            <div className="absolute top-full right-0 mt-1 flex gap-1 rounded-full border bg-card p-1.5 shadow-md">
+              {NOTE_COLOR_ORDER.map((name) => (
+                <button
+                  key={name}
+                  type="button"
+                  aria-label={`Colour ${name}`}
+                  title={name}
+                  onClick={() => { onUpdateNodeData?.(id, { color: name }); setColorsOpen(false); }}
+                  className={cn("size-5 rounded-full border border-black/10", name === data.color && "ring-2 ring-foreground/60")}
+                  style={{ background: NOTE_COLORS[name].bg }}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      {editing ? (
+        <textarea
+          ref={focusEditor}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => { if (e.key === "Escape") { setDraft(data.text); setEditing(false); } }}
+          className="nodrag h-full w-full resize-none bg-transparent p-3 font-mono text-[13px] leading-snug outline-none"
+          aria-label="Edit sticky note"
+        />
+      ) : (
+        <div className="min-h-0 flex-1 overflow-hidden p-3 text-[13px] leading-snug">
+          {data.text.split("\n").map((line, i) => {
+            const heading = /^(#{1,3})\s+(.*)$/.exec(line);
+            if (heading) return <p key={i} className="text-[15px] font-semibold">{heading[2]}</p>;
+            return <p key={i} className="whitespace-pre-wrap">{line || " "}</p>;
+          })}
+        </div>
+      )}
+    </div>
+  );
+});
+
 export const nodeTypes = {
   start: StartNode,
   agent: AgentNode,
@@ -706,4 +856,8 @@ export const nodeTypes = {
   fromfile: FromfileNode,
   compression: CompressionNode,
   editimage: EditimageNode,
+  datatable: DatatableNode,
+  evaluationtrigger: EvaluationtriggerNode,
+  evaluation: EvaluationNode,
+  note: StickyNoteNode,
 };

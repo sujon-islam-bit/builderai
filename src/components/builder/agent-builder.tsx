@@ -57,8 +57,17 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { duplicateAgent, saveAgentGraph, setAgentArchived, setAgentFavorite, setAgentPublished } from "@/lib/actions/agents";
+import { duplicateAgent, fetchGraphFromUrl, saveAgentGraph, setAgentArchived, setAgentFavorite, setAgentPublished } from "@/lib/actions/agents";
 import { getLatestRunForAgent, type LatestRunInfo } from "@/lib/actions/runs";
 import { createNode } from "@/lib/agents/defaults";
 import { type AgentGraph, type GraphSettings, HANDLES, parseAgentGraph } from "@/lib/agents/schema";
@@ -121,6 +130,10 @@ function BuilderInner({ agent, initialGraph, spaceName, spaceHref }: AgentBuilde
   const [renameOpen, setRenameOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [workflowRunOpen, setWorkflowRunOpen] = useState(false);
+  const [importUrlOpen, setImportUrlOpen] = useState(false);
+  const [importUrl, setImportUrl] = useState("");
+  const [importUrlError, setImportUrlError] = useState<string | null>(null);
+  const [importBusy, setImportBusy] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [favorite, setFavorite] = useState(agent.favorite);
   const [published, setPublished] = useState(agent.published);
@@ -321,6 +334,7 @@ function BuilderInner({ agent, initialGraph, spaceName, spaceHref }: AgentBuilde
     const source = nodesRef.current.find((n) => n.id === connection.source);
     const target = nodesRef.current.find((n) => n.id === connection.target);
     if (!source || !target || source.id === target.id) return false;
+    if (source.type === "note" || target.type === "note") return false;
     if (source.type === "tool" || source.type === "stop" || target.type === "start" || source.type === "end") return false;
     const toTool = target.type === "tool";
     return connection.sourceHandle === HANDLES.tools ? toTool : !toTool;
@@ -478,24 +492,67 @@ function BuilderInner({ agent, initialGraph, spaceName, spaceHref }: AgentBuilde
     URL.revokeObjectURL(url);
   }, [meta.name]);
 
+  const applyImportedGraph = useCallback(
+    (parsed: AgentGraph) => {
+      const flow = graphToFlow(parsed);
+      setNodes(flow.nodes);
+      setEdges(flow.edges);
+      setSettings(parsed.settings);
+      toast.success("Workflow imported", {
+        description: "Review it on the canvas, then save — the old canvas stays in Version history.",
+      });
+    },
+    [setNodes, setEdges],
+  );
+
   const importGraph = useCallback(
     (file: File) => {
       void file.text().then((text) => {
         try {
           const parsed = parseAgentGraph(JSON.parse(text));
           if (!parsed) throw new Error("invalid");
-          const flow = graphToFlow(parsed);
-          setNodes(flow.nodes);
-          setEdges(flow.edges);
-          setSettings(parsed.settings);
-          toast.success("Workflow imported", { description: "Review it on the canvas, then Publish to save." });
+          applyImportedGraph(parsed);
         } catch {
           toast.error("Could not import", { description: "That file is not a workflow JSON." });
         }
       });
     },
-    [setNodes, setEdges],
+    [applyImportedGraph],
   );
+
+  const importFromUrl = useCallback(() => {
+    setImportBusy(true);
+    setImportUrlError(null);
+    void fetchGraphFromUrl(importUrl).then((result) => {
+      setImportBusy(false);
+      if (!result.ok) {
+        setImportUrlError(result.error);
+        return;
+      }
+      setImportUrlOpen(false);
+      setImportUrl("");
+      applyImportedGraph(result.data);
+    });
+  }, [importUrl, applyImportedGraph]);
+
+  /** Add a sticky note at the canvas centre (n8n's right-toolbar note button). */
+  const addStickyNote = useCallback(() => {
+    const rect = canvasRef.current?.getBoundingClientRect();
+    const center = rect ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } : { x: 400, y: 300 };
+    const at = screenToFlowPosition(center);
+    const cascade = (nodesRef.current.filter((n) => n.type === "note").length % 5) * 28;
+    const node = {
+      id: `note_${Math.random().toString(36).slice(2, 8)}`,
+      type: "note",
+      position: { x: Math.round(at.x - 130 + cascade), y: Math.round(at.y - 80 + cascade) },
+      width: 260,
+      height: 160,
+      selected: true,
+      data: { text: "## I'm a note\n\nDouble click to edit me.", color: "yellow" },
+    } as FlowNode;
+    setNodes((all) => [...all.map((n) => (n.selected ? { ...n, selected: false } : n)), node]);
+    setSelectedId(node.id);
+  }, [screenToFlowPosition, setNodes]);
 
   const duplicateNode = useCallback(
     (nodeId: string) => {
@@ -503,6 +560,18 @@ function BuilderInner({ agent, initialGraph, spaceName, spaceHref }: AgentBuilde
       if (!source) return;
       if (source.type === "start") {
         toast.error("The Start node can't be duplicated");
+        return;
+      }
+      if (source.type === "note") {
+        const copy = {
+          ...source,
+          id: `note_${Math.random().toString(36).slice(2, 8)}`,
+          position: { x: source.position.x + 32, y: source.position.y + 32 },
+          selected: true,
+          data: structuredClone(source.data),
+        } as FlowNode;
+        setNodes((all) => [...all.map((n) => (n.selected ? { ...n, selected: false } : n)), copy]);
+        setSelectedId(copy.id);
         return;
       }
       const copy = {
@@ -649,8 +718,14 @@ function BuilderInner({ agent, initialGraph, spaceName, spaceHref }: AgentBuilde
   );
 
   const contextValue = useMemo(
-    () => ({ nodeStatus, issuesByNode, onDuplicateNode: duplicateNode, onDeleteNode: deleteNode }),
-    [nodeStatus, issuesByNode, duplicateNode, deleteNode],
+    () => ({
+      nodeStatus,
+      issuesByNode,
+      onDuplicateNode: duplicateNode,
+      onDeleteNode: deleteNode,
+      onUpdateNodeData: updateNodeData,
+    }),
+    [nodeStatus, issuesByNode, duplicateNode, deleteNode, updateNodeData],
   );
   const settingsNode = settingsNodeId ? (nodes.find((n) => n.id === settingsNodeId) ?? null) : null;
 
@@ -685,6 +760,7 @@ function BuilderInner({ agent, initialGraph, spaceName, spaceHref }: AgentBuilde
           }}
           onExport={exportGraph}
           onImport={importGraph}
+          onImportUrl={() => { setImportUrlError(null); setImportUrlOpen(true); }}
           onDuplicate={duplicate}
           onToggleFavorite={toggleFavorite}
           onPublish={publish}
@@ -750,7 +826,7 @@ function BuilderInner({ agent, initialGraph, spaceName, spaceHref }: AgentBuilde
                   onConnect={onConnect}
                   isValidConnection={isValidConnection}
                   onNodeClick={(_, node) => selectNode(node.id)}
-                  onNodeDoubleClick={(_, node) => setSettingsNodeId(node.id)}
+                  onNodeDoubleClick={(_, node) => { if (node.type !== "note") setSettingsNodeId(node.id); }}
                   onPaneClick={() => setSelectedId(null)}
                   onNodesDelete={(deleted) => {
                     if (deleted.some((n) => n.id === selectedId)) setSelectedId(null);
@@ -793,7 +869,7 @@ function BuilderInner({ agent, initialGraph, spaceName, spaceHref }: AgentBuilde
                   <button type="button" onClick={() => setPaletteOpen(true)} title="Search nodes" aria-label="Search nodes" className="rounded-full p-2 text-muted-foreground hover:bg-muted hover:text-foreground">
                     <SearchIcon className="size-5" />
                   </button>
-                  <button type="button" disabled title="Sticky notes — coming in a later clone phase" aria-label="Sticky notes" className="rounded-full p-2 text-muted-foreground/40">
+                  <button type="button" onClick={addStickyNote} title="Add sticky note" aria-label="Add sticky note" className="rounded-full p-2 text-muted-foreground hover:bg-muted hover:text-foreground">
                     <StickyNoteIcon className="size-5" />
                   </button>
                   <button
@@ -871,7 +947,7 @@ function BuilderInner({ agent, initialGraph, spaceName, spaceHref }: AgentBuilde
                   <div className="p-4">
                     <ConfigPanel
                       agentId={agent.id}
-                      selected={selected}
+                      selected={selected?.type === "note" ? null : selected}
                       nodes={nodes}
                       edges={edges}
                       issues={issues}
@@ -917,7 +993,7 @@ function BuilderInner({ agent, initialGraph, spaceName, spaceHref }: AgentBuilde
             <ConfigPanel
               bare
               agentId={agent.id}
-              selected={settingsNode}
+              selected={settingsNode?.type === "note" ? null : settingsNode}
               nodes={nodes}
               edges={edges}
               issues={issues}
@@ -944,6 +1020,35 @@ function BuilderInner({ agent, initialGraph, spaceName, spaceHref }: AgentBuilde
         />
       )}
 
+      <Dialog open={importUrlOpen} onOpenChange={setImportUrlOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Import from URL</DialogTitle>
+            <DialogDescription>
+              Paste a link to a workflow JSON. It replaces this canvas — and when you save, the old canvas stays in
+              Version history, so you can undo it.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            <Input
+              value={importUrl}
+              onChange={(event) => setImportUrl(event.target.value)}
+              onKeyDown={(event) => { if (event.key === "Enter" && importUrl.trim() && !importBusy) importFromUrl(); }}
+              placeholder="https://example.com/workflow.json"
+              aria-label="Workflow JSON link"
+            />
+            {importUrlError && <p className="text-sm text-destructive">{importUrlError}</p>}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setImportUrlOpen(false)}>
+              Cancel
+            </Button>
+            <Button onClick={importFromUrl} disabled={importBusy || !importUrl.trim()}>
+              {importBusy ? "Fetching…" : "Import"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <RenameAgentDialog
         agent={{ id: agent.id, ...meta }}
         open={renameOpen}

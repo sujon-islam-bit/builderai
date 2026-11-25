@@ -13,6 +13,8 @@ export interface AgentTemplate {
   description: string;
   /** lucide icon key, mapped in src/components/templates/template-icon.tsx */
   icon: "search" | "message" | "git" | "cloud" | "calculator" | "webhook";
+  /** Library shelf this template sits on (the Templates page's category pills) */
+  category: string;
   tags: string[];
   build: () => AgentGraph;
 }
@@ -24,10 +26,12 @@ export const AGENT_TEMPLATES: AgentTemplate[] = [
     id: "research-assistant",
     name: "Research Assistant",
     description: "Searches the web, checks numbers with a calculator and writes a cited, well-structured answer.",
+    category: "Research & writing",
     icon: "search",
     tags: ["Web Search", "Calculator"],
     build: () => ({
       version: 1,
+      notes: [],
       settings: { recursionLimit: 40 },
       nodes: [
         { id: "start", type: "start", position: { x: 0, y: 100 }, data: defaultStartData({ welcomeMessage: "What would you like me to research?" }) },
@@ -69,10 +73,12 @@ export const AGENT_TEMPLATES: AgentTemplate[] = [
     id: "general-chat",
     name: "General Chat Assistant",
     description: "A friendly assistant with memory that remembers the conversation and knows today's date.",
+    category: "AI assistants",
     icon: "message",
     tags: ["Memory", "Date & Time"],
     build: () => ({
       version: 1,
+      notes: [],
       settings: { recursionLimit: 25 },
       nodes: [
         { id: "start", type: "start", position: { x: 0, y: 180 }, data: defaultStartData({ welcomeMessage: "Hi! How can I help you today?" }) },
@@ -102,10 +108,12 @@ export const AGENT_TEMPLATES: AgentTemplate[] = [
     id: "pr-reviewer",
     name: "PR / Code Reviewer",
     description: "Paste a GitHub pull request URL (or code). It fetches the diff and returns a prioritized review.",
+    category: "Coding",
     icon: "git",
     tags: ["HTTP Request", "GitHub API"],
     build: () => ({
       version: 1,
+      notes: [],
       settings: { recursionLimit: 40 },
       nodes: [
         {
@@ -204,10 +212,12 @@ export const AGENT_TEMPLATES: AgentTemplate[] = [
     id: "weather-bot",
     name: "Weather Bot",
     description: "Live conditions and multi-day forecasts for any city, with packing and activity tips.",
+    category: "Daily help",
     icon: "cloud",
     tags: ["Weather", "Date & Time"],
     build: () => ({
       version: 1,
+      notes: [],
       settings: { recursionLimit: 25 },
       nodes: [
         { id: "start", type: "start", position: { x: 0, y: 180 }, data: defaultStartData({ welcomeMessage: "Ask me about the weather anywhere — e.g. \"Do I need an umbrella in London tomorrow?\"" }) },
@@ -243,10 +253,12 @@ export const AGENT_TEMPLATES: AgentTemplate[] = [
     id: "calculator-search",
     name: "Calculator + Search",
     description: "A router sends math questions to a calculator agent and factual questions to a search agent.",
+    category: "AI assistants",
     icon: "calculator",
     tags: ["Router", "Calculator", "Web Search"],
     build: () => ({
       version: 1,
+      notes: [],
       settings: { recursionLimit: 40 },
       nodes: [
         { id: "start", type: "start", position: { x: 0, y: 240 }, data: defaultStartData({ welcomeMessage: "Ask a math problem or a factual question." }) },
@@ -318,10 +330,12 @@ export const AGENT_TEMPLATES: AgentTemplate[] = [
     id: "custom-api",
     name: "Custom API Agent",
     description: "Shows how to wire any REST API as a tool. Ships with the free Open Library API (no key). Swap in your own.",
+    category: "APIs & data",
     icon: "webhook",
     tags: ["HTTP Request", "REST API"],
     build: () => ({
       version: 1,
+      notes: [],
       settings: { recursionLimit: 30 },
       nodes: [
         { id: "start", type: "start", position: { x: 0, y: 180 }, data: defaultStartData({ welcomeMessage: "Looking for a book? Ask me about any title, author or topic." }) },

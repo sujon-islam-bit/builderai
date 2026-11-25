@@ -15,6 +15,9 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -39,6 +42,7 @@ interface BuilderTopbarProps {
   onShowIssues: () => void;
   onExport: () => void;
   onImport: (file: File) => void;
+  onImportUrl: () => void;
   onDuplicate: () => void;
   onToggleFavorite: () => void;
   onPublish: () => void;
@@ -103,10 +107,18 @@ export function BuilderTopbar(props: BuilderTopbarProps) {
           <DropdownMenuItem onClick={props.onDuplicate}>Duplicate</DropdownMenuItem>
           <DropdownMenuItem onClick={share}>Share...</DropdownMenuItem>
           <DropdownMenuItem onClick={props.onExport}>Export JSON</DropdownMenuItem>
-          <DropdownMenuItem onClick={() => fileRef.current?.click()}>Import</DropdownMenuItem>
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>Import</DropdownMenuSubTrigger>
+            <DropdownMenuSubContent>
+              <DropdownMenuItem onClick={props.onImportUrl}>From URL</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => fileRef.current?.click()}>From file</DropdownMenuItem>
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
           <DropdownMenuItem disabled>Push to git — soon</DropdownMenuItem>
           <DropdownMenuSeparator />
-          <DropdownMenuItem disabled>Version history — soon</DropdownMenuItem>
+          <DropdownMenuItem asChild>
+            <Link href={`/agents/${props.agentId}/history`}>Version history</Link>
+          </DropdownMenuItem>
           <DropdownMenuItem onClick={props.onOpenSettings}>Settings</DropdownMenuItem>
           <DropdownMenuItem disabled>Production checklist — soon</DropdownMenuItem>
           <DropdownMenuSeparator />
@@ -134,9 +146,13 @@ export function BuilderTopbar(props: BuilderTopbarProps) {
         >
           Executions
         </Link>
-        <span className="rounded-full px-3.5 py-1 text-[13px] text-muted-foreground/60" title="Coming in a later clone phase">
+        <Link
+          href={`/agents/${props.agentId}/evaluations`}
+          onNavigate={confirmLeave}
+          className="rounded-full px-3.5 py-1 text-[13px] text-muted-foreground hover:text-foreground"
+        >
           Evaluations
-        </span>
+        </Link>
       </div>
 
       <div className="ml-auto flex items-center gap-1.5 md:ml-0">
@@ -197,7 +213,9 @@ export function BuilderTopbar(props: BuilderTopbarProps) {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-52">
               <DropdownMenuItem onClick={props.onPublish}>Publish</DropdownMenuItem>
-              <DropdownMenuItem disabled>View timeline — soon</DropdownMenuItem>
+              <DropdownMenuItem asChild>
+                <Link href={`/agents/${props.agentId}/history?tab=timeline`}>View timeline</Link>
+              </DropdownMenuItem>
               <DropdownMenuItem onClick={props.onUnpublish} disabled={!props.published}>
                 Unpublish
               </DropdownMenuItem>

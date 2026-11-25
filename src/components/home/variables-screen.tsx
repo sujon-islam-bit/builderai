@@ -20,10 +20,13 @@ export function VariablesScreen({
   variables,
   projects,
   autoOpen = false,
+  fixedProject,
 }: {
   variables: VariableSummary[];
   projects: { id: string; name: string }[];
   autoOpen?: boolean;
+  /** Inside a project page: new variables always belong to that project. */
+  fixedProject?: { id: string; name: string };
 }) {
   const router = useRouter();
   const [rows, setRows] = useState(variables);
@@ -51,8 +54,8 @@ export function VariablesScreen({
     const result = await createVariable({
       key: key.trim(),
       value,
-      scope: scope === "global" || scope === "personal" ? scope : "project",
-      projectId: scope === "global" || scope === "personal" ? null : scope,
+      scope: fixedProject ? "project" : scope === "global" || scope === "personal" ? scope : "project",
+      projectId: fixedProject ? fixedProject.id : scope === "global" || scope === "personal" ? null : scope,
     });
     setSaving(false);
     if (!result.ok) {
@@ -186,6 +189,12 @@ export function VariablesScreen({
               <span className="font-medium">Value</span>
               <Input value={value} onChange={(e) => setValue(e.target.value)} placeholder="Enter a value" />
             </label>
+            {fixedProject ? (
+              <p className="text-sm text-muted-foreground">
+                Saved in <span className="font-medium text-foreground">{fixedProject.name}</span> — workflows in
+                this project can use it.
+              </p>
+            ) : (
             <label className="grid gap-1.5 text-sm">
               <span className="font-medium">Scope</span>
               <select
@@ -204,6 +213,7 @@ export function VariablesScreen({
               </select>
               <span className="text-xs text-muted-foreground">Global works in every space. Personal and project scopes work only in that space.</span>
             </label>
+            )}
           </div>
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setCreateOpen(false)}>

@@ -4,11 +4,14 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getAgentForUser, graphToJson } from "@/lib/agents/data";
 import { createDefaultGraph } from "@/lib/agents/defaults";
-import { agentGraphSchema } from "@/lib/agents/schema";
+import { agentGraphSchema, type AgentGraph } from "@/lib/agents/schema";
 import { findTemplate } from "@/lib/agents/all-templates";
 import { prisma } from "@/lib/prisma";
 import { agentLimitError } from "@/lib/billing";
 import { requireUser } from "@/lib/session";
+import { safeFetch } from "@/lib/tools/server/safe-fetch";
+import { ToolInputError } from "@/lib/tools/server/types";
+import { snapshotAgentGraph, stableGraphString } from "@/lib/versions";
 
 /**
  * Server Actions for agent CRUD.
@@ -104,6 +107,7 @@ export async function duplicateAgent(agentId: string): Promise<ActionResult<{ id
       description: source.description,
       templateId: source.templateId,
       projectId: source.projectId,
+      kind: source.kind,
       graph: source.graph ?? graphToJson(createDefaultGraph()),
     },
   });
@@ -140,8 +144,17 @@ export async function setAgentArchived(agentId: string, archived: boolean): Prom
 /** Publish/unpublish a workflow from the editor: automations only fire when published. */
 export async function setAgentPublished(agentId: string, published: boolean): Promise<ActionResult> {
   const user = await requireUser();
+  const before = await prisma.agent.findFirst({
+    where: { id: agentId, userId: user.id },
+    select: { published: true, graph: true },
+  });
+  if (!before) return { ok: false, error: "Agent not found" };
   const { count } = await prisma.agent.updateMany({ where: { id: agentId, userId: user.id }, data: { published } });
   if (count === 0) return { ok: false, error: "Agent not found" };
+  // A fresh publish goes on the publish timeline (Version history → Publish Timeline).
+  if (published && !before.published) {
+    await snapshotAgentGraph(agentId, user.id, before.graph, "publish");
+  }
   revalidatePath("/personal");
   return { ok: true, data: undefined };
 }
@@ -169,10 +182,53 @@ export async function saveAgentGraph(agentId: string, graph: unknown): Promise<A
     // Settings unavailable: no cap.
   }
 
+  // Version history: if this save actually changes the canvas, keep the state it
+  // replaces as a restorable version first (n8n does the same).
+  if (stableGraphString(existing.graph) !== stableGraphString(parsed.data)) {
+    await snapshotAgentGraph(agentId, user.id, existing.graph, "save");
+  }
+
   const updated = await prisma.agent.update({
     where: { id: agentId },
     data: { graph: graphToJson(parsed.data) },
   });
   revalidatePath("/dashboard");
   return { ok: true, data: { updatedAt: updated.updatedAt.toISOString() } };
+}
+
+/**
+ * Import → From URL: fetch a workflow JSON from a public link and validate it.
+ * The caller applies the returned graph on the canvas; saving it afterwards is
+ * what stores it (and the pre-import state lands in Version history, so an
+ * import is always undoable). Private/loopback addresses are refused.
+ */
+export async function fetchGraphFromUrl(url: string): Promise<ActionResult<AgentGraph>> {
+  await requireUser();
+  let target: URL;
+  try {
+    target = new URL(url.trim());
+  } catch {
+    return { ok: false, error: "That doesn't look like a valid link." };
+  }
+  if (target.protocol !== "https:" && target.protocol !== "http:") {
+    return { ok: false, error: "Only http(s) links work." };
+  }
+  try {
+    const res = await safeFetch(target.toString(), { headers: { accept: "application/json" }, timeoutMs: 15_000 });
+    if (!res.ok) return { ok: false, error: `That link answered ${res.status}. Check it and try again.` };
+    const text = await res.text();
+    let json: unknown;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      return { ok: false, error: "That link didn't return a workflow JSON." };
+    }
+    const candidate =
+      json && typeof json === "object" && "graph" in json ? (json as { graph: unknown }).graph : json;
+    const parsed = agentGraphSchema.safeParse(candidate);
+    if (!parsed.success) return { ok: false, error: "That JSON isn't a BuilderAI workflow." };
+    return { ok: true, data: parsed.data };
+  } catch (error) {
+    return { ok: false, error: error instanceof ToolInputError ? error.message : "Couldn't fetch that link." };
+  }
 }

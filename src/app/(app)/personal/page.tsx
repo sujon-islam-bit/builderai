@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "Workflows" };
 async function PersonalAgents() {
   const user = await requireUser();
   const [agents, templates, projects] = await Promise.all([
-    listAgentsForUser(user.id, null),
+    listAgentsForUser(user.id, null, "workflow"),
     listPublishedTemplates(),
     listProjects(),
   ]);

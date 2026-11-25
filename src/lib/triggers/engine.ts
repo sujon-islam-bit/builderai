@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { AgentTrigger, Prisma } from "@/generated/prisma/client";
+import { getAgentKnowledgeText } from "@/lib/agents/knowledge";
 import { parseAgentGraph } from "@/lib/agents/schema";
 import { parkApproval } from "@/lib/approvals";
 import { chargeCredit, refundCredit, reserveCredit, type CreditReservation } from "@/lib/billing";
@@ -186,8 +187,10 @@ export async function executeTrigger(trigger: AgentTrigger): Promise<"success" |
 
   let creditSettled = false;
   try {
+const knowledgeText = agent.kind === "agent" ? await getAgentKnowledgeText(agent.id) : "";
     const run = runAgentGraph({
     userId: trigger.userId,
+projectId: agent.projectId,
       graph,
       input: trigger.input,
       conversationId: conversation.id,
@@ -196,6 +199,7 @@ export async function executeTrigger(trigger: AgentTrigger): Promise<"success" |
       timeoutMs: RUN_TIMEOUT_MS,
       toolFilter,
       maxToolCallsPerRun: adminSettings.limits.maxToolCallsPerRun,
+            ...(knowledgeText ? { knowledgeText } : {}),
       ...(byokClient ? { anthropic: byokClient } : {}),
     });
     let step = await run.next();

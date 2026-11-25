@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { createAgent } from "@/lib/actions/agents";
+import { createStandaloneAgent } from "@/lib/actions/agents-studio";
 import { listProjects, type ProjectSummary } from "@/lib/actions/projects";
 import {
   DropdownMenu,
@@ -57,6 +58,17 @@ export function SidebarCreateMenu({ className }: { className?: string }) {
     };
   }, []);
 
+  const newAgent = (projectId: string | null) => {
+    startTransition(async () => {
+      const result = await createStandaloneAgent(projectId);
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      router.push(`/agents/${result.data.id}/studio`);
+    });
+  };
+
   const newWorkflow = (projectId: string | null) => {
     startTransition(async () => {
       const result = await createAgent({ name: "Untitled workflow", projectId });
@@ -105,14 +117,11 @@ export function SidebarCreateMenu({ className }: { className?: string }) {
           <DropdownMenuSubTrigger>New agent</DropdownMenuSubTrigger>
           <DropdownMenuSubContent className="w-52">
             <CreateInLabel />
-            <DropdownMenuItem onClick={() => router.push("/build")}>
+            <DropdownMenuItem onClick={() => newAgent(null)} disabled={pending}>
               <FileUserIcon className="size-4 text-muted-foreground" /> Personal
             </DropdownMenuItem>
             {projects.map((project) => (
-              <DropdownMenuItem
-                key={project.id}
-                onClick={() => router.push(`/build?space=${project.id}`)}
-              >
+              <DropdownMenuItem key={project.id} onClick={() => newAgent(project.id)} disabled={pending}>
                 <LayersIcon className="size-4 text-muted-foreground" /> {project.name}
               </DropdownMenuItem>
             ))}

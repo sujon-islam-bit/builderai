@@ -27,6 +27,8 @@ export interface AgentSummary {
   nodeKinds: string[];
   favorite: boolean;
   archived: boolean;
+  /** "workflow" (canvas) or "agent" (standalone Agents studio). */
+  kind: string;
   /** Owning project id; null = Personal space. */
   projectId: string | null;
   published: boolean;
@@ -37,9 +39,13 @@ export interface AgentSummary {
  * The user's workflows. `scope` picks the space: undefined = every space,
  * null = Personal only, a project id = that project only.
  */
-export async function listAgentsForUser(userId: string, scope?: string | null): Promise<AgentSummary[]> {
+export async function listAgentsForUser(
+  userId: string,
+  scope?: string | null,
+  kind?: "workflow" | "agent",
+): Promise<AgentSummary[]> {
   const agents = await prisma.agent.findMany({
-    where: { userId, ...(scope !== undefined ? { projectId: scope } : {}) },
+    where: { userId, ...(scope !== undefined ? { projectId: scope } : {}), ...(kind ? { kind } : {}) },
     orderBy: { updatedAt: "desc" },
     include: { _count: { select: { conversations: true } } },
   });
@@ -63,6 +69,7 @@ export async function listAgentsForUser(userId: string, scope?: string | null): 
       nodeKinds: [...new Set(nodes.map((n) => n.type))],
       favorite: agent.favorite,
       archived: agent.archived,
+      kind: agent.kind,
       projectId: agent.projectId,
       published: agent.published,
     };

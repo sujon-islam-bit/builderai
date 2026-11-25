@@ -26,6 +26,9 @@ import type {
   CompressionNodeData,
   CryptoNodeData,
   EditimageNodeData,
+  DatatableNodeData,
+  EvaluationNodeData,
+  EvaluationtriggerNodeData,
   FromfileNodeData,
   TofileNodeData,
   DedupeNodeData,
@@ -388,6 +391,46 @@ export function defaultEditimageData(overrides: Partial<EditimageNodeData> = {})
   };
 }
 
+export function defaultDatatableData(overrides: Partial<DatatableNodeData> = {}): DatatableNodeData {
+  return {
+    label: "Data Table",
+    tableId: "",
+    operation: "get",
+    filterColumn: "",
+    filterValue: "",
+    valuesText: "",
+    limit: 100,
+    ...overrides,
+  };
+}
+
+export function defaultEvaluationtriggerData(
+  overrides: Partial<EvaluationtriggerNodeData> = {},
+): EvaluationtriggerNodeData {
+  return {
+    label: "Evaluation Trigger",
+    tableId: "",
+    limitRows: false,
+    maxRows: 10,
+    ...overrides,
+  };
+}
+
+export function defaultEvaluationData(overrides: Partial<EvaluationNodeData> = {}): EvaluationNodeData {
+  return {
+    label: "Evaluation",
+    operation: "setoutputs",
+    valuesText: "",
+    metric: "correctness",
+    expectedAnswer: "",
+    actualAnswer: "{{text}}",
+    prompt: "",
+    metricName: "",
+    customMetricsText: "",
+    ...overrides,
+  };
+}
+
 /** Build a node of any kind with sensible defaults (used by the palette drop handler). */
 export function createNode(
   kind: NodeKind,
@@ -470,6 +513,12 @@ export function createNode(
       return { id, type: "compression", position, data: defaultCompressionData() };
     case "editimage":
       return { id, type: "editimage", position, data: defaultEditimageData() };
+    case "datatable":
+      return { id, type: "datatable", position, data: defaultDatatableData() };
+    case "evaluationtrigger":
+      return { id, type: "evaluationtrigger", position, data: defaultEvaluationtriggerData() };
+    case "evaluation":
+      return { id, type: "evaluation", position, data: defaultEvaluationData() };
   }
 }
 
@@ -492,6 +541,7 @@ export function edge(
 export function createDefaultGraph(agentOverrides: Partial<AgentNodeData> = {}): AgentGraph {
   return {
     version: 1,
+    notes: [],
     settings: { recursionLimit: 40 },
     nodes: [
       { id: "start", type: "start", position: { x: 0, y: 160 }, data: defaultStartData() },
