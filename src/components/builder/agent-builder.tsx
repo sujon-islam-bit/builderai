@@ -20,6 +20,7 @@ import {
   ExternalLinkIcon,
   Loader2Icon,
   MaximizeIcon,
+  MessageSquareIcon,
   MousePointerClickIcon,
   PanelRightCloseIcon,
   PanelRightOpenIcon,
@@ -884,6 +885,15 @@ function BuilderInner({ agent, initialGraph, spaceName, spaceHref }: AgentBuilde
                   <button
                     type="button"
                     onClick={() => (wide ? setChatOpen((open) => !open) : setPane("chat"))}
+                    title="Test chat"
+                    aria-label="Test chat"
+                    className="rounded-full p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+                  >
+                    <MessageSquareIcon className="size-5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => router.push(`/build/workflow/${agent.id}`)}
                     title="Open in Assistant"
                     aria-label="Open in Assistant"
                     className="rounded-full p-2 text-muted-foreground hover:bg-muted hover:text-foreground"

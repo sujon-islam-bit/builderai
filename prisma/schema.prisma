@@ -39,6 +39,10 @@ model User {
   byokKey       String?        @db.Text
   /// Model id to use with the BYOK provider; empty = the provider default.
   byokModel     String?
+  /// Settings → Agents: when false, standalone agents cannot be created or run.
+  agentsEnabled Boolean        @default(true)
+  /// Settings → Chat: when false, the agent test chat is hidden app-wide.
+  chatEnabled   Boolean        @default(true)
   /// When true (and a key is saved), this user's runs use their key and spend no credits.
   byokEnabled   Boolean        @default(false)
   triggers      AgentTrigger[]

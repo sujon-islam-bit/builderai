@@ -43,6 +43,10 @@ function starterGraph(): AgentGraph {
 /** Create a standalone agent in Personal (null) or a project. */
 export async function createStandaloneAgent(projectId?: string | null): Promise<ActionResult<{ id: string }>> {
   const user = await requireUser();
+  const toggles = await prisma.user.findUnique({ where: { id: user.id }, select: { agentsEnabled: true } });
+  if (toggles && !toggles.agentsEnabled) {
+    return { ok: false, error: "Agents are turned off. Turn them on in Settings → Agents." };
+  }
   const limit = await agentLimitError(user.id);
   if (limit) return { ok: false, error: limit };
   if (projectId) {

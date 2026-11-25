@@ -112,13 +112,18 @@ async function pauseTrigger(trigger: AgentTrigger, reason: string, email?: { to:
 export async function executeTrigger(trigger: AgentTrigger): Promise<"success" | "error" | "paused" | "skipped" | "waiting"> {
   const [agent, userRow, adminSettings] = await Promise.all([
     prisma.agent.findUnique({ where: { id: trigger.agentId } }),
-    prisma.user.findUnique({ where: { id: trigger.userId }, select: { plan: true, role: true, suspended: true, email: true } }),
+    prisma.user.findUnique({ where: { id: trigger.userId }, select: { plan: true, role: true, suspended: true, email: true, agentsEnabled: true } }),
     getAdminSettings(),
   ]);
 
   if (!agent || agent.userId !== trigger.userId) {
     await pauseTrigger(trigger, "agent-missing");
     return "paused";
+  }
+  // Settings → Agents toggle: scheduled standalone-agent runs skip while off
+  // (the trigger itself is left enabled; it resumes when Agents are back on).
+  if (agent.kind === "agent" && userRow && !userRow.agentsEnabled) {
+    return "skipped";
   }
   if (!userRow || userRow.suspended) {
     await pauseTrigger(trigger, "account-suspended");

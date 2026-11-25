@@ -87,10 +87,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     // Admin panel enforcement: suspension, maintenance, disabled agents,
     // the per-minute run limit and the tool gates.
     const [userRow, adminSettings] = await Promise.all([
-      prisma.user.findUnique({ where: { id: user.id }, select: { plan: true, role: true, suspended: true } }),
+      prisma.user.findUnique({ where: { id: user.id }, select: { plan: true, role: true, suspended: true, agentsEnabled: true } }),
       getAdminSettings(),
     ]);
     if (userRow?.suspended) return jsonError(403, "This account is suspended. Contact the workspace owner.");
+    // Settings → Agents toggle: standalone agents cannot run while off.
+    if (agent.kind === "agent" && userRow && !userRow.agentsEnabled) {
+      return jsonError(403, "Agents are turned off. Turn them on in Settings → Agents.");
+    }
     const isStaff = userRow?.role === "owner" || userRow?.role === "support";
     if (adminSettings.maintenanceMode && !isStaff) {
       return jsonError(503, "BuilderAI is paused for maintenance. Try again soon.");

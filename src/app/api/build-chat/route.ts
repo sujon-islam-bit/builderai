@@ -89,12 +89,13 @@ export async function POST(request: Request) {
     if (project) spaceProjectId = project.id;
   }
 
-  // Agents-studio mode: verify the focus agent is the user's standalone agent.
-  let focusAgent: { id: string; name: string } | null = null;
+  // Focus mode: the Agents studio (kind "agent") or the editor's split-view
+  // assistant (kind "workflow") — either way, one of the user's own agents.
+  let focusAgent: { id: string; name: string; kind: string } | null = null;
   if (body.data.focusAgentId) {
     focusAgent = await prisma.agent.findFirst({
-      where: { id: body.data.focusAgentId, userId: user.id, kind: "agent" },
-      select: { id: true, name: true },
+      where: { id: body.data.focusAgentId, userId: user.id },
+      select: { id: true, name: true, kind: true },
     });
     if (!focusAgent) return jsonError(404, "Agent not found");
   }
@@ -107,7 +108,9 @@ export async function POST(request: Request) {
   chat ??= await prisma.builderChat.create({
     data: {
       userId: user.id,
-      title: focusAgent ? `Agent: ${focusAgent.name}`.slice(0, 80) : body.data.message.slice(0, 80),
+      title: focusAgent
+        ? (focusAgent.kind === "agent" ? `Agent: ${focusAgent.name}` : focusAgent.name).slice(0, 80)
+        : body.data.message.slice(0, 80),
     },
   });
   const chatId = chat.id;
@@ -155,7 +158,9 @@ export async function POST(request: Request) {
         const system =
           buildChatSystemPrompt(agents) +
           (focusAgent
-            ? `\n\nFOCUS: The user is in the Agents studio, working on ONE standalone agent: "${focusAgent.name}" (id ${focusAgent.id}). Everything they say is about THIS agent. Use get_agent with its id to see it, and update_agent to change its instructions, model or tools. Do NOT create a new agent or workflow unless they clearly ask for a separate one.`
+            ? focusAgent.kind === "agent"
+              ? `\n\nFOCUS: The user is in the Agents studio, working on ONE standalone agent: "${focusAgent.name}" (id ${focusAgent.id}). Everything they say is about THIS agent. Use get_agent with its id to see it, and update_agent to change its instructions, model or tools. Do NOT create a new agent or workflow unless they clearly ask for a separate one.`
+              : `\n\nFOCUS: The user opened this workflow in the split-view assistant from its editor: "${focusAgent.name}" (id ${focusAgent.id}). The workflow's canvas is on screen beside this chat and refreshes after your changes. Everything they say is about THIS workflow. Use get_agent with its id to see its blocks, and update_agent to rename it, change a block, or rebuild its flow. Do NOT create a new workflow or agent unless they clearly ask for a separate one.`
             : "");
         const tools = buildChatTools();
         const messages: Anthropic.Beta.BetaMessageParam[] = [...history];

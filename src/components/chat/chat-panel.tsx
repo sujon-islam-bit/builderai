@@ -16,6 +16,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { actionErrorMessage } from "@/components/dashboard/action-errors";
 import { getPendingApprovalForConversation, type PendingApprovalSummary } from "@/lib/actions/approvals";
+import { getChatEnabled } from "@/lib/actions/preferences";
 import { type ConversationSummary, deleteConversation, listConversations } from "@/lib/actions/conversations";
 import { formatRelative } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -196,6 +197,21 @@ function ChatControls({ agentId, chat }: { agentId: string; chat: AgentChat }) {
 
 export function ChatPanel({ agentId, chat, welcomeMessage, blockingError, toolIdForName,
   plain = false, title }: ChatPanelProps) {
+  // Settings → Chat: when chat is off, the test chat shows an off state.
+  const [chatEnabled, setChatEnabled] = useState<boolean | null>(null);
+  useEffect(() => {
+    let live = true;
+    getChatEnabled()
+      .then((on) => {
+        if (live) setChatEnabled(on);
+      })
+      .catch(() => {
+        if (live) setChatEnabled(true);
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
   const [draft, setDraft] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
@@ -216,6 +232,17 @@ export function ChatPanel({ agentId, chat, welcomeMessage, blockingError, toolId
     stickToBottom.current = true;
     chat.send(draft);
     setDraft("");
+  }
+
+  if (chatEnabled === false) {
+    return (
+      <div className="flex h-full min-h-0 flex-col items-center justify-center gap-2 p-6 text-center">
+        <p className="text-sm font-medium">Chat is turned off</p>
+        <p className="max-w-xs text-sm text-muted-foreground">
+          The test chat is hidden while Chat is off. Turn it back on in Settings → Chat.
+        </p>
+      </div>
+    );
   }
 
   return (
