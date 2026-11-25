@@ -12,7 +12,7 @@ const STEPS = ["Checking your account", "Preparing your workspace", "Loading you
 export default function LaunchingPage() {
   const router = useRouter();
   const choose = useSearchParams().get("choose") === "1";
-  const next = choose ? "/pricing?choose=1" : "/assistant";
+  const next = "/build";
   const [index, setIndex] = useState(0);
   const done = index >= STEPS.length;
 

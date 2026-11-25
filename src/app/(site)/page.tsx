@@ -13,7 +13,7 @@ import { getCurrentUser } from "@/lib/session";
 async function RootRedirect() {
   await connection();
   const user = await getCurrentUser();
-  redirect(user ? "/dashboard" : "/sign-in");
+  redirect(user ? "/build" : "/sign-in");
   return null;
 }
 
