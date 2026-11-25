@@ -23,7 +23,11 @@ import type {
   SwitchNodeData,
   ToolNodeData,
   AggregateNodeData,
+  CompressionNodeData,
   CryptoNodeData,
+  EditimageNodeData,
+  FromfileNodeData,
+  TofileNodeData,
   DedupeNodeData,
   FilterNodeData,
   HtmlNodeData,
@@ -339,6 +343,51 @@ export function defaultCryptoData(overrides: Partial<CryptoNodeData> = {}): Cryp
   };
 }
 
+export function defaultTofileData(overrides: Partial<TofileNodeData> = {}): TofileNodeData {
+  return {
+    label: "Convert to File",
+    source: "text",
+    varName: "",
+    operation: "csv",
+    fileName: "",
+    delimiter: ",",
+    headerRow: true,
+    formatJson: false,
+    eventTitle: "",
+    eventStart: "",
+    eventEnd: "",
+    eventLocation: "",
+    eventDescription: "",
+    ...overrides,
+  };
+}
+
+export function defaultFromfileData(overrides: Partial<FromfileNodeData> = {}): FromfileNodeData {
+  return { label: "Extract from File", source: "text", varName: "", operation: "csv", delimiter: ",", headerRow: true, ...overrides };
+}
+
+export function defaultCompressionData(overrides: Partial<CompressionNodeData> = {}): CompressionNodeData {
+  return { label: "Compression", source: "text", varName: "", operation: "compress", format: "zip", fileName: "", ...overrides };
+}
+
+export function defaultEditimageData(overrides: Partial<EditimageNodeData> = {}): EditimageNodeData {
+  return {
+    label: "Edit Image",
+    source: "text",
+    varName: "",
+    operation: "resize",
+    width: 500,
+    height: 500,
+    posX: 0,
+    posY: 0,
+    degrees: 90,
+    blurRadius: 5,
+    bgColor: "#ffffff",
+    outputFormat: "png",
+    ...overrides,
+  };
+}
+
 /** Build a node of any kind with sensible defaults (used by the palette drop handler). */
 export function createNode(
   kind: NodeKind,
@@ -413,6 +462,14 @@ export function createNode(
       return { id, type: "xml", position, data: defaultXmlData() };
     case "crypto":
       return { id, type: "crypto", position, data: defaultCryptoData() };
+    case "tofile":
+      return { id, type: "tofile", position, data: defaultTofileData() };
+    case "fromfile":
+      return { id, type: "fromfile", position, data: defaultFromfileData() };
+    case "compression":
+      return { id, type: "compression", position, data: defaultCompressionData() };
+    case "editimage":
+      return { id, type: "editimage", position, data: defaultEditimageData() };
   }
 }
 

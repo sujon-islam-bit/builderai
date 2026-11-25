@@ -564,6 +564,66 @@ export const cryptoNodeDataSchema = z.object({
 });
 export type CryptoNodeData = z.infer<typeof cryptoNodeDataSchema>;
 
+/* — File blocks (clone item 3 Push B): a file travels through a run as a
+     JSON descriptor text: {"__file":true,"name","mimeType","size","dataBase64"} — */
+
+export const tofileNodeDataSchema = z.object({
+  ...noteFields,
+  label,
+  source: textSourceSchema.default("text"),
+  varName: z.string().max(60).default(""),
+  operation: z.enum(["csv", "json", "text", "html", "ics", "base64"]).default("csv"),
+  fileName: z.string().max(200).default(""),
+  delimiter: z.string().min(1).max(5).default(","),
+  headerRow: z.boolean().default(true),
+  formatJson: z.boolean().default(false),
+  eventTitle: z.string().max(300).default(""),
+  eventStart: z.string().max(60).default(""),
+  eventEnd: z.string().max(60).default(""),
+  eventLocation: z.string().max(300).default(""),
+  eventDescription: z.string().max(2000).default(""),
+});
+export type TofileNodeData = z.infer<typeof tofileNodeDataSchema>;
+
+export const fromfileNodeDataSchema = z.object({
+  ...noteFields,
+  label,
+  source: textSourceSchema.default("text"),
+  varName: z.string().max(60).default(""),
+  operation: z.enum(["csv", "json", "text", "xml", "html", "base64"]).default("csv"),
+  delimiter: z.string().min(1).max(5).default(","),
+  headerRow: z.boolean().default(true),
+});
+export type FromfileNodeData = z.infer<typeof fromfileNodeDataSchema>;
+
+export const compressionNodeDataSchema = z.object({
+  ...noteFields,
+  label,
+  source: textSourceSchema.default("text"),
+  varName: z.string().max(60).default(""),
+  operation: z.enum(["compress", "decompress"]).default("compress"),
+  format: z.enum(["zip", "gzip"]).default("zip"),
+  fileName: z.string().max(200).default(""),
+});
+export type CompressionNodeData = z.infer<typeof compressionNodeDataSchema>;
+
+export const editimageNodeDataSchema = z.object({
+  ...noteFields,
+  label,
+  source: textSourceSchema.default("text"),
+  varName: z.string().max(60).default(""),
+  operation: z.enum(["resize", "crop", "rotate", "blur", "create", "getinfo"]).default("resize"),
+  width: z.number().int().min(1).max(8000).default(500),
+  height: z.number().int().min(1).max(8000).default(500),
+  posX: z.number().int().min(0).max(8000).default(0),
+  posY: z.number().int().min(0).max(8000).default(0),
+  degrees: z.number().min(-360).max(360).default(90),
+  blurRadius: z.number().int().min(1).max(100).default(5),
+  bgColor: z.string().max(20).default("#ffffff"),
+  outputFormat: z.enum(["png", "jpeg"]).default("png"),
+});
+export type EditimageNodeData = z.infer<typeof editimageNodeDataSchema>;
+
 const nodeBase = { id: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/, "Invalid node id"), position };
 
 export const graphNodeSchema = z.discriminatedUnion("type", [
@@ -600,6 +660,10 @@ export const graphNodeSchema = z.discriminatedUnion("type", [
   z.object({ ...nodeBase, type: z.literal("markdown"), data: markdownNodeDataSchema }),
   z.object({ ...nodeBase, type: z.literal("xml"), data: xmlNodeDataSchema }),
   z.object({ ...nodeBase, type: z.literal("crypto"), data: cryptoNodeDataSchema }),
+  z.object({ ...nodeBase, type: z.literal("tofile"), data: tofileNodeDataSchema }),
+  z.object({ ...nodeBase, type: z.literal("fromfile"), data: fromfileNodeDataSchema }),
+  z.object({ ...nodeBase, type: z.literal("compression"), data: compressionNodeDataSchema }),
+  z.object({ ...nodeBase, type: z.literal("editimage"), data: editimageNodeDataSchema }),
 ]);
 
 export const graphEdgeSchema = z.object({
@@ -684,6 +748,10 @@ export type NodeDataByKind = {
   markdown: MarkdownNodeData;
   xml: XmlNodeData;
   crypto: CryptoNodeData;
+  tofile: TofileNodeData;
+  fromfile: FromfileNodeData;
+  compression: CompressionNodeData;
+  editimage: EditimageNodeData;
 };
 
 /**

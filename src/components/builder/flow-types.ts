@@ -3,7 +3,11 @@ import {
   agentGraphSchema,
   type AgentGraph,
   type AggregateNodeData,
+  type CompressionNodeData,
   type CryptoNodeData,
+  type EditimageNodeData,
+  type FromfileNodeData,
+  type TofileNodeData,
   type DedupeNodeData,
   type FilterNodeData,
   type HtmlNodeData,
@@ -71,6 +75,10 @@ export type HtmlFlowNode = Node<HtmlNodeData, "html">;
 export type MarkdownFlowNode = Node<MarkdownNodeData, "markdown">;
 export type XmlFlowNode = Node<XmlNodeData, "xml">;
 export type CryptoFlowNode = Node<CryptoNodeData, "crypto">;
+export type TofileFlowNode = Node<TofileNodeData, "tofile">;
+export type FromfileFlowNode = Node<FromfileNodeData, "fromfile">;
+export type CompressionFlowNode = Node<CompressionNodeData, "compression">;
+export type EditimageFlowNode = Node<EditimageNodeData, "editimage">;
 export type WebhookFlowNode = Node<WebhookNodeData, "webhook">;
 export type FormFlowNode = Node<FormNodeData, "form">;
 export type FlowNode =
@@ -106,7 +114,11 @@ export type FlowNode =
   | HtmlFlowNode
   | MarkdownFlowNode
   | XmlFlowNode
-  | CryptoFlowNode;
+  | CryptoFlowNode
+  | TofileFlowNode
+  | FromfileFlowNode
+  | CompressionFlowNode
+  | EditimageFlowNode;
 export type FlowEdge = Edge;
 /** Drag-and-drop payload from the palette. */
 export const DND_MIME = "application/x-builderai-node";
@@ -198,6 +210,10 @@ const NODE_SIZE: Record<NodeKind, { width: number; height: number }> = {
   markdown: { width: 224, height: 130 },
   xml: { width: 224, height: 130 },
   crypto: { width: 224, height: 130 },
+  tofile: { width: 224, height: 130 },
+  fromfile: { width: 224, height: 130 },
+  compression: { width: 224, height: 130 },
+  editimage: { width: 224, height: 130 },
 };
 
 /**

@@ -3,7 +3,11 @@
 import { Handle, type NodeProps, Position, useUpdateNodeInternals } from "@xyflow/react";
 import {
   AlignLeftIcon,
+  ArchiveIcon,
   ArrowLeftRightIcon,
+  FileDownIcon,
+  FileUpIcon,
+  ImageIcon,
   BotIcon,
   BrainIcon,
   CalendarClockIcon,
@@ -39,7 +43,7 @@ import {
 } from "lucide-react";
 import { memo, useEffect } from "react";
 import { getModelInfo } from "@/lib/agents/models";
-import { HANDLES } from "@/lib/agents/schema";
+import { HANDLES, type FromfileNodeData, type TofileNodeData } from "@/lib/agents/schema";
 import { getToolCatalogEntry } from "@/lib/tools/catalog";
 import { cn } from "@/lib/utils";
 import type {
@@ -47,8 +51,12 @@ import type {
   AggregateFlowNode,
   ApprovalFlowNode,
   ClassifierFlowNode,
+  CompressionFlowNode,
   CryptoFlowNode,
   DedupeFlowNode,
+  EditimageFlowNode,
+  FromfileFlowNode,
+  TofileFlowNode,
   ExtractorFlowNode,
   FilterFlowNode,
   HtmlFlowNode,
@@ -616,6 +624,49 @@ export const CryptoNode = memo(function CryptoNode({ id, data, selected }: NodeP
   );
 });
 
+const TOFILE_SUBTITLES: Record<TofileNodeData["operation"], string> = {
+  csv: "To CSV file", json: "To JSON file", text: "To text file", html: "To HTML file", ics: "To calendar file", base64: "Base64 to file",
+};
+const FROMFILE_SUBTITLES: Record<FromfileNodeData["operation"], string> = {
+  csv: "From CSV file", json: "From JSON file", text: "Read text file", xml: "From XML file", html: "From HTML table", base64: "File to base64",
+};
+
+export const TofileNode = memo(function TofileNode({ id, data, selected }: NodeProps<TofileFlowNode>) {
+  return (
+    <BaseNode id={id} kind="tofile" icon={FileDownIcon} title={data.label} subtitle={TOFILE_SUBTITLES[data.operation]} selected={selected} variant="icon">
+      <Handle type="target" position={Position.Left} id={HANDLES.in} />
+      <Handle type="source" position={Position.Right} id={HANDLES.out} />
+    </BaseNode>
+  );
+});
+
+export const FromfileNode = memo(function FromfileNode({ id, data, selected }: NodeProps<FromfileFlowNode>) {
+  return (
+    <BaseNode id={id} kind="fromfile" icon={FileUpIcon} title={data.label} subtitle={FROMFILE_SUBTITLES[data.operation]} selected={selected} variant="icon">
+      <Handle type="target" position={Position.Left} id={HANDLES.in} />
+      <Handle type="source" position={Position.Right} id={HANDLES.out} />
+    </BaseNode>
+  );
+});
+
+export const CompressionNode = memo(function CompressionNode({ id, data, selected }: NodeProps<CompressionFlowNode>) {
+  return (
+    <BaseNode id={id} kind="compression" icon={ArchiveIcon} title={data.label} subtitle={data.operation === "compress" ? `Compress (${data.format})` : "Decompress"} selected={selected} variant="icon">
+      <Handle type="target" position={Position.Left} id={HANDLES.in} />
+      <Handle type="source" position={Position.Right} id={HANDLES.out} />
+    </BaseNode>
+  );
+});
+
+export const EditimageNode = memo(function EditimageNode({ id, data, selected }: NodeProps<EditimageFlowNode>) {
+  return (
+    <BaseNode id={id} kind="editimage" icon={ImageIcon} title={data.label} subtitle={data.operation} selected={selected} variant="icon">
+      <Handle type="target" position={Position.Left} id={HANDLES.in} />
+      <Handle type="source" position={Position.Right} id={HANDLES.out} />
+    </BaseNode>
+  );
+});
+
 
 export const nodeTypes = {
   start: StartNode,
@@ -651,4 +702,8 @@ export const nodeTypes = {
   markdown: MarkdownNode,
   xml: XmlNode,
   crypto: CryptoNode,
+  tofile: TofileNode,
+  fromfile: FromfileNode,
+  compression: CompressionNode,
+  editimage: EditimageNode,
 };

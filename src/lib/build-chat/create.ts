@@ -4,7 +4,11 @@ import { graphToJson } from "@/lib/agents/data";
 import {
   createNode,
   defaultAggregateData,
+  defaultCompressionData,
   defaultCryptoData,
+  defaultEditimageData,
+  defaultFromfileData,
+  defaultTofileData,
   defaultDedupeData,
   defaultFilterData,
   defaultHtmlData,
@@ -171,6 +175,8 @@ export interface WorkflowNodeSpec {
   encoding?: string;
   secret?: string;
   generate_type?: string;
+  /** File blocks (tofile / fromfile / compression / editimage) — operation and format reuse the shared fields above */
+  file_name?: string;
 }
 
 export interface WorkflowEdgeSpec {
@@ -237,6 +243,10 @@ const NODE_KINDS = [
   "markdown",
   "xml",
   "crypto",
+  "tofile",
+  "fromfile",
+  "compression",
+  "editimage",
   "end",
 ] as const;
 
@@ -757,6 +767,61 @@ export function buildGraphFromSpec(
             secret: (n.secret ?? "").slice(0, 2000),
             generateType: pick(n.generate_type, ["uuid", "ascii", "base64", "hex"] as const, "uuid"),
             length: Math.min(512, Math.max(8, n.max_items ?? 32)),
+          }),
+        });
+        break;
+      case "tofile":
+        nodes.push({
+          id: n.key,
+          type: "tofile",
+          position: pos,
+          data: defaultTofileData({
+            label: (n.label || "Convert to File").slice(0, 60),
+            source: pick(n.source, TEXT_SOURCES, "text"),
+            varName: (n.var_name ?? "").slice(0, 60),
+            operation: pick(n.operation, ["csv", "json", "text", "html", "ics", "base64"] as const, "csv"),
+            fileName: (n.file_name ?? "").slice(0, 200),
+          }),
+        });
+        break;
+      case "fromfile":
+        nodes.push({
+          id: n.key,
+          type: "fromfile",
+          position: pos,
+          data: defaultFromfileData({
+            label: (n.label || "Extract from File").slice(0, 60),
+            source: pick(n.source, TEXT_SOURCES, "text"),
+            varName: (n.var_name ?? "").slice(0, 60),
+            operation: pick(n.operation, ["csv", "json", "text", "xml", "html", "base64"] as const, "csv"),
+          }),
+        });
+        break;
+      case "compression":
+        nodes.push({
+          id: n.key,
+          type: "compression",
+          position: pos,
+          data: defaultCompressionData({
+            label: (n.label || "Compression").slice(0, 60),
+            source: pick(n.source, TEXT_SOURCES, "text"),
+            varName: (n.var_name ?? "").slice(0, 60),
+            operation: pick(n.operation, ["compress", "decompress"] as const, "compress"),
+            format: pick(n.format, ["zip", "gzip"] as const, "zip"),
+            fileName: (n.file_name ?? "").slice(0, 200),
+          }),
+        });
+        break;
+      case "editimage":
+        nodes.push({
+          id: n.key,
+          type: "editimage",
+          position: pos,
+          data: defaultEditimageData({
+            label: (n.label || "Edit Image").slice(0, 60),
+            source: pick(n.source, TEXT_SOURCES, "text"),
+            varName: (n.var_name ?? "").slice(0, 60),
+            operation: pick(n.operation, ["resize", "crop", "rotate", "blur", "create", "getinfo"] as const, "resize"),
           }),
         });
         break;

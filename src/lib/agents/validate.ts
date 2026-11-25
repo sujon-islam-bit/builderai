@@ -323,6 +323,10 @@ export function validateGraph(graph: AgentGraph): GraphIssue[] {
       case "markdown":
       case "xml":
       case "crypto":
+      case "tofile":
+      case "fromfile":
+      case "compression":
+      case "editimage":
       case "set":
       case "code":
       case "wait":

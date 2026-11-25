@@ -32,6 +32,7 @@ import {
   createSplitoutNode,
   createXmlNode,
 } from "./nodes/data-nodes";
+import { createCompressionNode, createEditimageNode, createFromfileNode, createTofileNode } from "./nodes/file-nodes";
 import { createGmailNode } from "./nodes/gmail-node";
 import { createEndNode, createRouterNode } from "./nodes/router-node";
 import { createToolsNode } from "./nodes/tools-node";
@@ -92,6 +93,10 @@ export function compileAgentGraph(graph: AgentGraph, ctx: RuntimeContext) {
       case "markdown":
       case "xml":
       case "crypto":
+      case "tofile":
+      case "fromfile":
+      case "compression":
+      case "editimage":
         return `logic__${id}`;
       case "stop":
         return `stop__${id}`;
@@ -309,7 +314,8 @@ export function compileAgentGraph(graph: AgentGraph, ctx: RuntimeContext) {
     if (
       node.type === "limit" || node.type === "dedupe" || node.type === "splitout" || node.type === "sort" ||
       node.type === "renamekeys" || node.type === "html" || node.type === "markdown" || node.type === "xml" ||
-      node.type === "crypto"
+      node.type === "crypto" || node.type === "tofile" || node.type === "fromfile" ||
+      node.type === "compression" || node.type === "editimage"
     ) {
       const key = `logic__${node.id}`;
       const factory =
@@ -321,7 +327,11 @@ export function compileAgentGraph(graph: AgentGraph, ctx: RuntimeContext) {
         : node.type === "html" ? createHtmlNode({ nodeId: node.id, data: node.data })
         : node.type === "markdown" ? createMarkdownNode({ nodeId: node.id, data: node.data })
         : node.type === "xml" ? createXmlNode({ nodeId: node.id, data: node.data })
-        : createCryptoNode({ nodeId: node.id, data: node.data });
+        : node.type === "crypto" ? createCryptoNode({ nodeId: node.id, data: node.data })
+        : node.type === "tofile" ? createTofileNode({ nodeId: node.id, data: node.data })
+        : node.type === "fromfile" ? createFromfileNode({ nodeId: node.id, data: node.data })
+        : node.type === "compression" ? createCompressionNode({ nodeId: node.id, data: node.data })
+        : createEditimageNode({ nodeId: node.id, data: node.data });
       builder.addNode(key, factory);
       builder.addEdge(key, targetOf(node.id, HANDLES.out));
     }

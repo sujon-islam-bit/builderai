@@ -8,8 +8,12 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import {
   FILTER_OPERATORS,
+  type CompressionNodeData,
   type CryptoNodeData,
   type DedupeNodeData,
+  type EditimageNodeData,
+  type FromfileNodeData,
+  type TofileNodeData,
   type FilterNodeData,
   type FilterOperator,
   type HtmlNodeData,
@@ -623,6 +627,270 @@ export function CryptoConfig({ data, onChange }: { data: CryptoNodeData; onChang
               {(id) => <Input id={id} type="password" value={data.secret} maxLength={2000} onChange={(e) => onChange({ secret: e.target.value })} />}
             </Field>
           </>
+        )}
+      </Section>
+    </div>
+  );
+}
+
+/* — File blocks (clone item 3 Push B). Each panel opens with one plain line
+     saying what the block does (Sujon's shohoj-design rule, 2026-11-25). — */
+
+function PlainNote({ children }: { children: React.ReactNode }) {
+  return <p className="rounded-lg bg-muted/60 px-3 py-2 text-[13px] leading-relaxed text-muted-foreground">{children}</p>;
+}
+
+function FileSourceFields({
+  source,
+  varName,
+  onChange,
+  hint,
+}: {
+  source: TextSource;
+  varName: string;
+  onChange: (patch: { source?: TextSource; varName?: string }) => void;
+  hint: string;
+}) {
+  return (
+    <>
+      <Field label="Read from" hint={hint}>
+        {(id) => (
+          <Select value={source} onValueChange={(v) => onChange({ source: v as TextSource })}>
+            <SelectTrigger id={id} className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {SOURCE_OPTIONS.map((o) => (
+                <SelectItem key={o.value} value={o.value}>
+                  {o.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+      </Field>
+      {source === "var" && (
+        <Field label="Variable name">
+          {(id) => <Input id={id} value={varName} maxLength={60} onChange={(e) => onChange({ varName: e.target.value })} />}
+        </Field>
+      )}
+    </>
+  );
+}
+
+export function TofileConfig({ data, onChange }: { data: TofileNodeData; onChange: (patch: Partial<TofileNodeData>) => void }) {
+  return (
+    <div className="grid gap-6">
+      <Section title="Convert to File">
+        <PlainNote>This block turns your items or text into a real file — like a CSV sheet or a JSON file — that the next step can use.</PlainNote>
+        <NameField value={data.label} onChange={(label) => onChange({ label })} />
+        <FileSourceFields source={data.source} varName={data.varName} onChange={onChange} hint="CSV, JSON and HTML need JSON items as input, like [{...}, {...}]. Text takes the input exactly as it is." />
+        <SimpleSelect
+          label="Make this file"
+          value={data.operation}
+          options={[
+            { value: "csv", label: "CSV file (spreadsheet)" },
+            { value: "json", label: "JSON file" },
+            { value: "text", label: "Text file" },
+            { value: "html", label: "HTML file (table)" },
+            { value: "ics", label: "Calendar file (ICS event)" },
+            { value: "base64", label: "File from a base64 text" },
+          ]}
+          onChange={(operation) => onChange({ operation })}
+        />
+        <Field label="File name" hint="Leave empty and a simple name is used, like data.csv.">
+          {(id) => <Input id={id} value={data.fileName} maxLength={200} placeholder="e.g. report.csv" onChange={(e) => onChange({ fileName: e.target.value })} />}
+        </Field>
+        {(data.operation === "csv") && (
+          <>
+            <Field label="Separator between columns">
+              {(id) => <Input id={id} value={data.delimiter} maxLength={5} onChange={(e) => onChange({ delimiter: e.target.value })} />}
+            </Field>
+            <Field label="First row is the column names">
+              {() => <Switch checked={data.headerRow} onCheckedChange={(headerRow) => onChange({ headerRow })} />}
+            </Field>
+          </>
+        )}
+        {data.operation === "json" && (
+          <Field label="Make the JSON easy to read (spaced out)">
+            {() => <Switch checked={data.formatJson} onCheckedChange={(formatJson) => onChange({ formatJson })} />}
+          </Field>
+        )}
+        {data.operation === "ics" && (
+          <>
+            <Field label="Event title">
+              {(id) => <Input id={id} value={data.eventTitle} maxLength={300} placeholder="e.g. Team meeting" onChange={(e) => onChange({ eventTitle: e.target.value })} />}
+            </Field>
+            <Field label="Starts at" hint="Write it like 2026-03-19T07:00 (date, then time).">
+              {(id) => <Input id={id} value={data.eventStart} maxLength={60} placeholder="2026-03-19T07:00" onChange={(e) => onChange({ eventStart: e.target.value })} />}
+            </Field>
+            <Field label="Ends at" hint="Leave empty and it ends when it starts.">
+              {(id) => <Input id={id} value={data.eventEnd} maxLength={60} placeholder="2026-03-19T08:00" onChange={(e) => onChange({ eventEnd: e.target.value })} />}
+            </Field>
+            <Field label="Place (optional)">
+              {(id) => <Input id={id} value={data.eventLocation} maxLength={300} onChange={(e) => onChange({ eventLocation: e.target.value })} />}
+            </Field>
+            <Field label="Details (optional)">
+              {(id) => <Textarea id={id} value={data.eventDescription} maxLength={2000} rows={2} onChange={(e) => onChange({ eventDescription: e.target.value })} />}
+            </Field>
+          </>
+        )}
+      </Section>
+    </div>
+  );
+}
+
+export function FromfileConfig({ data, onChange }: { data: FromfileNodeData; onChange: (patch: Partial<FromfileNodeData>) => void }) {
+  return (
+    <div className="grid gap-6">
+      <Section title="Extract from File">
+        <PlainNote>This block reads a file and gives you back the things inside it — for example, the rows of a CSV sheet as items you can filter or sort.</PlainNote>
+        <NameField value={data.label} onChange={(label) => onChange({ label })} />
+        <FileSourceFields source={data.source} varName={data.varName} onChange={onChange} hint="The input should be a file from a Convert to File, Compression or Edit Image step. CSV, JSON, XML and Text also accept plain text directly." />
+        <SimpleSelect
+          label="Read the file as"
+          value={data.operation}
+          options={[
+            { value: "csv", label: "CSV sheet → items" },
+            { value: "json", label: "JSON file → items" },
+            { value: "text", label: "Text file → text" },
+            { value: "xml", label: "XML file → JSON" },
+            { value: "html", label: "HTML table → items" },
+            { value: "base64", label: "File → base64 text" },
+          ]}
+          onChange={(operation) => onChange({ operation })}
+        />
+        {data.operation === "csv" && (
+          <>
+            <Field label="Separator between columns">
+              {(id) => <Input id={id} value={data.delimiter} maxLength={5} onChange={(e) => onChange({ delimiter: e.target.value })} />}
+            </Field>
+            <Field label="First row is the column names">
+              {() => <Switch checked={data.headerRow} onCheckedChange={(headerRow) => onChange({ headerRow })} />}
+            </Field>
+          </>
+        )}
+        {data.operation === "html" && (
+          <Field label="First row is the column names">
+            {() => <Switch checked={data.headerRow} onCheckedChange={(headerRow) => onChange({ headerRow })} />}
+          </Field>
+        )}
+      </Section>
+    </div>
+  );
+}
+
+export function CompressionConfig({ data, onChange }: { data: CompressionNodeData; onChange: (patch: Partial<CompressionNodeData>) => void }) {
+  return (
+    <div className="grid gap-6">
+      <Section title="Compression">
+        <PlainNote>This block packs a file into a smaller ZIP or GZIP file — or opens one back up. Like putting clothes into a vacuum bag, and taking them out again.</PlainNote>
+        <NameField value={data.label} onChange={(label) => onChange({ label })} />
+        <FileSourceFields source={data.source} varName={data.varName} onChange={onChange} hint="The input must be a file from a Convert to File or Edit Image step (for opening, a ZIP or GZIP file)." />
+        <SimpleSelect
+          label="What to do"
+          value={data.operation}
+          options={[
+            { value: "compress", label: "Compress — pack the file smaller" },
+            { value: "decompress", label: "Decompress — open the packed file" },
+          ]}
+          onChange={(operation) => onChange({ operation })}
+        />
+        {data.operation === "compress" && (
+          <>
+            <SimpleSelect
+              label="Pack as"
+              value={data.format}
+              options={[
+                { value: "zip", label: "ZIP (works everywhere)" },
+                { value: "gzip", label: "GZIP" },
+              ]}
+              onChange={(format) => onChange({ format })}
+            />
+            <Field label="Packed file name" hint="Leave empty and a simple name is used, like data.zip.">
+              {(id) => <Input id={id} value={data.fileName} maxLength={200} placeholder="e.g. backup.zip" onChange={(e) => onChange({ fileName: e.target.value })} />}
+            </Field>
+          </>
+        )}
+        {data.operation === "decompress" && (
+          <PlainNote>Opening a ZIP gives back the first file inside it. Opening a GZIP gives back the original file.</PlainNote>
+        )}
+      </Section>
+    </div>
+  );
+}
+
+export function EditimageConfig({ data, onChange }: { data: EditimageNodeData; onChange: (patch: Partial<EditimageNodeData>) => void }) {
+  const num = (v: string, fallback: number) => {
+    const n = parseInt(v, 10);
+    return Number.isNaN(n) ? fallback : n;
+  };
+  return (
+    <div className="grid gap-6">
+      <Section title="Edit Image">
+        <PlainNote>This block changes a picture — makes it smaller, cuts a part out, turns it, or blurs it. It can also make a brand-new plain picture, or just tell you a picture's size.</PlainNote>
+        <NameField value={data.label} onChange={(label) => onChange({ label })} />
+        {data.operation !== "create" && (
+          <FileSourceFields source={data.source} varName={data.varName} onChange={onChange} hint="The input must be an image file — from a Convert to File step (base64) or another Edit Image step." />
+        )}
+        <SimpleSelect
+          label="What to do"
+          value={data.operation}
+          options={[
+            { value: "resize", label: "Resize — change the size" },
+            { value: "crop", label: "Crop — cut out one part" },
+            { value: "rotate", label: "Rotate — turn the picture" },
+            { value: "blur", label: "Blur — make it less sharp" },
+            { value: "create", label: "Create — a new plain picture" },
+            { value: "getinfo", label: "Get information — size and format" },
+          ]}
+          onChange={(operation) => onChange({ operation })}
+        />
+        {(data.operation === "resize" || data.operation === "crop" || data.operation === "create") && (
+          <>
+            <Field label="Width (pixels)">
+              {(id) => <Input id={id} type="number" value={data.width} min={1} max={8000} onChange={(e) => onChange({ width: num(e.target.value, 500) })} />}
+            </Field>
+            <Field label="Height (pixels)">
+              {(id) => <Input id={id} type="number" value={data.height} min={1} max={8000} onChange={(e) => onChange({ height: num(e.target.value, 500) })} />}
+            </Field>
+          </>
+        )}
+        {data.operation === "crop" && (
+          <>
+            <Field label="Start from left (pixels)">
+              {(id) => <Input id={id} type="number" value={data.posX} min={0} max={8000} onChange={(e) => onChange({ posX: num(e.target.value, 0) })} />}
+            </Field>
+            <Field label="Start from top (pixels)">
+              {(id) => <Input id={id} type="number" value={data.posY} min={0} max={8000} onChange={(e) => onChange({ posY: num(e.target.value, 0) })} />}
+            </Field>
+          </>
+        )}
+        {data.operation === "rotate" && (
+          <Field label="Turn by (degrees)" hint="90 turns it sideways, 180 turns it upside down.">
+            {(id) => <Input id={id} type="number" value={data.degrees} min={-360} max={360} onChange={(e) => onChange({ degrees: num(e.target.value, 90) })} />}
+          </Field>
+        )}
+        {data.operation === "blur" && (
+          <Field label="How much blur (1–100)">
+            {(id) => <Input id={id} type="number" value={data.blurRadius} min={1} max={100} onChange={(e) => onChange({ blurRadius: num(e.target.value, 5) })} />}
+          </Field>
+        )}
+        {data.operation === "create" && (
+          <Field label="Background colour">
+            {(id) => <Input id={id} value={data.bgColor} maxLength={20} placeholder="#ffffff" onChange={(e) => onChange({ bgColor: e.target.value })} />}
+          </Field>
+        )}
+        {data.operation !== "getinfo" && (
+          <SimpleSelect
+            label="Save the picture as"
+            value={data.outputFormat}
+            options={[
+              { value: "png", label: "PNG" },
+              { value: "jpeg", label: "JPEG (smaller file)" },
+            ]}
+            onChange={(outputFormat) => onChange({ outputFormat })}
+          />
         )}
       </Section>
     </div>

@@ -2,9 +2,13 @@
 
 import {
   AlignLeftIcon,
+  ArchiveIcon,
   ArrowLeftIcon,
   ArrowLeftRightIcon,
   BotIcon,
+  FileDownIcon,
+  FileUpIcon,
+  ImageIcon,
   CalendarClockIcon,
   ChevronRightIcon,
   CircleDashedIcon,
@@ -116,6 +120,10 @@ const CATEGORIES: Category[] = [
       { item: { kind: "markdown" }, label: "Markdown", description: "Convert Markdown and HTML", icon: PilcrowIcon, accentKind: "markdown" },
       { item: { kind: "xml" }, label: "XML", description: "Convert between XML and JSON", icon: BracesIcon, accentKind: "xml" },
       { item: { kind: "crypto" }, label: "Crypto", description: "Hash, sign-check, encrypt, generate", icon: LockIcon, accentKind: "crypto" },
+      { item: { kind: "tofile" }, label: "Convert to File", description: "Turn items or text into a file (CSV, JSON, text…)", icon: FileDownIcon, accentKind: "tofile" },
+      { item: { kind: "fromfile" }, label: "Extract from File", description: "Read a file back into items or text", icon: FileUpIcon, accentKind: "fromfile" },
+      { item: { kind: "compression" }, label: "Compression", description: "Zip a file, or unzip one", icon: ArchiveIcon, accentKind: "compression" },
+      { item: { kind: "editimage" }, label: "Edit Image", description: "Resize, crop, rotate or blur a picture", icon: ImageIcon, accentKind: "editimage" },
     ],
   },
   {

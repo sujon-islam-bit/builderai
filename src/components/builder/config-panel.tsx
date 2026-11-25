@@ -8,15 +8,19 @@ import type { GraphIssue } from "@/lib/agents/validate";
 import { AgentConfig } from "./config/agent-config";
 import { AggregateConfig, ClassifierConfig, ExtractorConfig, SummarizerConfig } from "./config/ai-configs";
 import {
+  CompressionConfig,
   CryptoConfig,
   DedupeConfig,
+  EditimageConfig,
   FilterConfig,
+  FromfileConfig,
   HtmlConfig,
   LimitConfig,
   MarkdownConfig,
   RenamekeysConfig,
   SortConfig,
   SplitoutConfig,
+  TofileConfig,
   XmlConfig,
 } from "./config/data-configs";
 import { FormConfig } from "./config/form-config";
@@ -212,6 +216,18 @@ export function ConfigPanel(props: ConfigPanelProps) {
       break;
     case "crypto":
       body = <CryptoConfig data={selected.data} onChange={update} />;
+      break;
+    case "tofile":
+      body = <TofileConfig data={selected.data} onChange={update} />;
+      break;
+    case "fromfile":
+      body = <FromfileConfig data={selected.data} onChange={update} />;
+      break;
+    case "compression":
+      body = <CompressionConfig data={selected.data} onChange={update} />;
+      break;
+    case "editimage":
+      body = <EditimageConfig data={selected.data} onChange={update} />;
       break;
   }
 
