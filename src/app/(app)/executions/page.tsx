@@ -1,135 +1,99 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { ChevronLeftIcon, ChevronRightIcon, HistoryIcon } from "lucide-react";
-import { ExecutionsFilters } from "@/components/runs/executions-filters";
+import { ArrowLeftIcon } from "lucide-react";
 import { HomeTabs } from "@/components/home/home-tabs";
-import { RunStatusBadge, triggerLabel } from "@/components/runs/run-status";
-import { Button } from "@/components/ui/button";
+import { ExecutionsExplorer } from "@/components/runs/executions-explorer";
+import { ExecutionsTable, type ExecFilters } from "@/components/runs/executions-table";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatDuration, formatRelative, formatTokens } from "@/lib/format";
-import { listAgentOptions, listRuns } from "@/lib/runs/queries";
+import { getAgentForUser } from "@/lib/agents/data";
+import { parseAgentGraph } from "@/lib/agents/schema";
+import { getRun, listAgentOptions, listRuns } from "@/lib/runs/queries";
 import { requireUser } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Executions", robots: { index: false, follow: false } };
 
-type ExecutionsSearchParams = Promise<{ agent?: string; status?: string; page?: string }>;
+type ExecutionsSearchParams = Promise<{
+  agent?: string;
+  wf?: string;
+  status?: string;
+  page?: string;
+  run?: string;
+  from?: string;
+  to?: string;
+}>;
 
-function pageHref(query: { agent?: string; status?: string }, page: number) {
-  const params = new URLSearchParams();
-  if (query.agent) params.set("agent", query.agent);
-  if (query.status) params.set("status", query.status);
-  if (page > 1) params.set("page", String(page));
-  const text = params.toString();
-  return text ? `/executions?${text}` : "/executions";
+/** One workflow's executions: the n8n two-pane view (list + detail canvas). */
+async function AgentExecutions({ agentId, runId }: { agentId: string; runId?: string }) {
+  const user = await requireUser();
+  const agent = await getAgentForUser(user.id, agentId);
+  if (!agent) notFound();
+  const [{ runs }, selected] = await Promise.all([
+    listRuns(user.id, { agentId, take: 50 }),
+    runId ? getRun(user.id, runId) : Promise.resolve(null),
+  ]);
+  const graph = parseAgentGraph(agent.graph);
+  const validSelected = selected && selected.agentId === agentId ? selected : null;
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex h-[52px] shrink-0 items-center gap-2 border-b px-3">
+        <Link href="/personal" className="rounded-md p-1.5 hover:bg-muted" aria-label="Back to workflows">
+          <ArrowLeftIcon className="size-4" />
+        </Link>
+        <nav className="flex items-center gap-1 text-sm">
+          <Link href="/personal" className="text-muted-foreground hover:text-foreground">
+            Personal
+          </Link>
+          <span className="text-muted-foreground">/</span>
+          <span className="max-w-[38vw] truncate font-medium">{agent.name}</span>
+        </nav>
+        <div className="mx-auto hidden items-center rounded-full bg-muted p-0.5 md:flex" role="tablist" aria-label="Workflow views">
+          <Link href={`/agents/${agent.id}`} className="rounded-full px-3.5 py-1 text-[13px] text-muted-foreground hover:text-foreground">
+            Editor
+          </Link>
+          <span className="rounded-full bg-background px-3.5 py-1 text-[13px] font-medium shadow-sm">Executions</span>
+          <span className="rounded-full px-3.5 py-1 text-[13px] text-muted-foreground/60" title="Coming in a later clone phase">
+            Evaluations
+          </span>
+        </div>
+        <span className="ml-auto md:ml-0" />
+      </div>
+      <ExecutionsExplorer agent={{ id: agent.id, name: agent.name }} graph={graph} runs={runs} selected={validSelected} />
+    </div>
+  );
 }
 
-/** The run list streams in behind Suspense: it reads the session and the database. */
-async function ExecutionsList({ searchParams }: { searchParams: ExecutionsSearchParams }) {
+/** All executions across workflows: the n8n global table. */
+async function GlobalExecutions({ searchParams }: { searchParams: ExecutionsSearchParams }) {
   const query = await searchParams;
   const user = await requireUser();
-  const [{ runs, total, page, pages }, agents] = await Promise.all([
-    listRuns(user.id, { agentId: query.agent, status: query.status, page: Number(query.page) || 1 }),
+  const filters: ExecFilters = {
+    agent: query.wf,
+    status: query.status,
+    from: query.from,
+    to: query.to,
+  };
+  const [{ runs, page, pages }, agents] = await Promise.all([
+    listRuns(user.id, { agentId: query.wf, status: query.status, page: Number(query.page) || 1, from: query.from, to: query.to }),
     listAgentOptions(user.id),
   ]);
-  const filtered = Boolean(query.agent || query.status);
 
   return (
     <>
-      <div className="mt-6">
-        <ExecutionsFilters agents={agents} />
+      <HomeTabs />
+      <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6">
+        <ExecutionsTable runs={runs} agents={agents} filters={filters} page={page} pages={pages} />
       </div>
-
-      {runs.length === 0 ? (
-        <div className="mt-6 flex flex-col items-center rounded-2xl border border-dashed px-6 py-16 text-center">
-          <span className="inline-flex size-11 items-center justify-center rounded-xl bg-muted">
-            <HistoryIcon className="size-5 text-muted-foreground" />
-          </span>
-          <p className="mt-4 font-medium">{filtered ? "No runs match these filters" : "No runs yet"}</p>
-          <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-            {filtered
-              ? "Try another agent or status."
-              : "Every time an agent answers, in the builder's test chat or on the Assistant, the run shows up here with each step it took."}
-          </p>
-          <Button className="mt-5" variant="outline" asChild>
-            <Link href={filtered ? "/executions" : "/assistant"}>{filtered ? "Clear filters" : "Ask the Assistant"}</Link>
-          </Button>
-        </div>
-      ) : (
-        <>
-          <div className="mt-4 overflow-x-auto rounded-xl border">
-            <table className="w-full min-w-[720px] text-sm">
-              <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
-                <tr>
-                  <th className="px-4 py-2.5 font-medium">Status</th>
-                  <th className="px-4 py-2.5 font-medium">Agent</th>
-                  <th className="px-4 py-2.5 font-medium">Message</th>
-                  <th className="px-4 py-2.5 font-medium">Started</th>
-                  <th className="px-4 py-2.5 text-right font-medium">Run time</th>
-                  <th className="px-4 py-2.5 text-right font-medium">Tokens</th>
-                  <th className="px-4 py-2.5 font-medium">Source</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {runs.map((run) => (
-                  <tr key={run.id} className="group relative hover:bg-muted/40">
-                    <td className="px-4 py-3">
-                      {/* The whole row opens the run: the link's ::after covers the row. */}
-                      <Link href={`/executions/${run.id}`} className="after:absolute after:inset-0" aria-label={`Open run of ${run.agentName}`}>
-                        <RunStatusBadge status={run.status} />
-                      </Link>
-                    </td>
-                    <td className="max-w-40 truncate px-4 py-3 font-medium">{run.agentName}</td>
-                    <td className="max-w-72 truncate px-4 py-3 text-muted-foreground">{run.input}</td>
-                    <td className="px-4 py-3 whitespace-nowrap text-muted-foreground" title={new Date(run.startedAt).toUTCString()} suppressHydrationWarning>
-                      {formatRelative(run.startedAt)}
-                    </td>
-                    <td className="px-4 py-3 text-right tabular-nums">{run.durationMs === null ? "—" : formatDuration(run.durationMs)}</td>
-                    <td className="px-4 py-3 text-right tabular-nums">{formatTokens(run.tokens)}</td>
-                    <td className="px-4 py-3 whitespace-nowrap text-muted-foreground">{triggerLabel(run.trigger)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          <div className="mt-4 flex items-center justify-end gap-3 text-sm text-muted-foreground">
-            <span>
-              {total.toLocaleString("en-US")} {total === 1 ? "run" : "runs"} · page {page} of {pages}
-            </span>
-            <Button variant="outline" size="icon-sm" asChild={page > 1} disabled={page <= 1} aria-label="Previous page">
-              {page > 1 ? (
-                <Link href={pageHref(query, page - 1)}>
-                  <ChevronLeftIcon />
-                </Link>
-              ) : (
-                <ChevronLeftIcon />
-              )}
-            </Button>
-            <Button variant="outline" size="icon-sm" asChild={page < pages} disabled={page >= pages} aria-label="Next page">
-              {page < pages ? (
-                <Link href={pageHref(query, page + 1)}>
-                  <ChevronRightIcon />
-                </Link>
-              ) : (
-                <ChevronRightIcon />
-              )}
-            </Button>
-          </div>
-        </>
-      )}
     </>
   );
 }
 
 function ListSkeleton() {
   return (
-    <div aria-busy="true" aria-label="Loading runs">
-      <div className="mt-6 flex gap-2">
-        <Skeleton className="h-9 w-52" />
-        <Skeleton className="h-9 w-40" />
-      </div>
-      <div className="mt-4 grid gap-2">
+    <div aria-busy="true" aria-label="Loading runs" className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6">
+      <div className="grid gap-2">
         {Array.from({ length: 8 }, (_, i) => (
           <Skeleton key={i} className="h-11 w-full rounded-lg" />
         ))}
@@ -138,24 +102,18 @@ function ListSkeleton() {
   );
 }
 
-export default function ExecutionsPage({ searchParams }: { searchParams: ExecutionsSearchParams }) {
-  return (
-    <>
-      <HomeTabs />
-      <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Executions</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Every run of your agents, with each step it took.</p>
-        </div>
-        <Button variant="outline" asChild>
-          <Link href="/insights">View insights</Link>
-        </Button>
-      </div>
+export default async function ExecutionsPage({ searchParams }: { searchParams: ExecutionsSearchParams }) {
+  const query = await searchParams;
+  if (query.agent) {
+    return (
       <Suspense fallback={<ListSkeleton />}>
-        <ExecutionsList searchParams={searchParams} />
+        <AgentExecutions agentId={query.agent} runId={query.run} />
       </Suspense>
-      </div>
-    </>
+    );
+  }
+  return (
+    <Suspense fallback={<ListSkeleton />}>
+      <GlobalExecutions searchParams={searchParams} />
+    </Suspense>
   );
 }

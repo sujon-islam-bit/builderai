@@ -42,20 +42,29 @@ export interface RunListItem {
 
 export async function listRuns(
   userId: string,
-  filter: { agentId?: string; status?: string; page?: number },
+  filter: { agentId?: string; status?: string; page?: number; from?: string; to?: string; take?: number },
 ): Promise<{ runs: RunListItem[]; total: number; page: number; pages: number }> {
   const where: Prisma.RunWhereInput = { userId };
   if (filter.agentId) where.agentId = filter.agentId;
   if (filter.status && (STATUS_FILTERS as readonly string[]).includes(filter.status)) where.status = filter.status;
+  const from = filter.from ? new Date(filter.from) : null;
+  const to = filter.to ? new Date(filter.to) : null;
+  if ((from && !Number.isNaN(from.getTime())) || (to && !Number.isNaN(to.getTime()))) {
+    where.startedAt = {
+      ...(from && !Number.isNaN(from.getTime()) ? { gte: from } : {}),
+      ...(to && !Number.isNaN(to.getTime()) ? { lte: to } : {}),
+    };
+  }
+  const pageSize = filter.take ?? RUNS_PAGE_SIZE;
 
   const total = await prisma.run.count({ where });
-  const pages = Math.max(1, Math.ceil(total / RUNS_PAGE_SIZE));
+  const pages = Math.max(1, Math.ceil(total / pageSize));
   const page = Math.min(Math.max(1, filter.page ?? 1), pages);
   const rows = await prisma.run.findMany({
     where,
     orderBy: { startedAt: "desc" },
-    skip: (page - 1) * RUNS_PAGE_SIZE,
-    take: RUNS_PAGE_SIZE,
+    skip: (page - 1) * pageSize,
+    take: pageSize,
     select: {
       id: true,
       agentId: true,
