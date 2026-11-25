@@ -124,6 +124,15 @@ export async function setAgentArchived(agentId: string, archived: boolean): Prom
   return { ok: true, data: undefined };
 }
 
+/** Publish/unpublish a workflow from the editor: automations only fire when published. */
+export async function setAgentPublished(agentId: string, published: boolean): Promise<ActionResult> {
+  const user = await requireUser();
+  const { count } = await prisma.agent.updateMany({ where: { id: agentId, userId: user.id }, data: { published } });
+  if (count === 0) return { ok: false, error: "Agent not found" };
+  revalidatePath("/personal");
+  return { ok: true, data: undefined };
+}
+
 /** Save the canvas. The graph is re-validated on the server before it is stored. */
 export async function saveAgentGraph(agentId: string, graph: unknown): Promise<ActionResult<{ updatedAt: string }>> {
   const user = await requireUser();

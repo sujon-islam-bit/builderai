@@ -51,10 +51,7 @@ import { BaseNode, HandleLabel } from "./base-node";
 
 export const StartNode = memo(function StartNode({ id, data, selected }: NodeProps<StartFlowNode>) {
   return (
-    <BaseNode id={id} kind="start" icon={PlayIcon} title={data.label} selected={selected} className="w-48">
-      {data.welcomeMessage && (
-        <p className="line-clamp-2 border-t px-3 py-2 text-xs text-muted-foreground">&quot;{data.welcomeMessage}&quot;</p>
-      )}
+    <BaseNode id={id} kind="start" icon={PlayIcon} title={data.label} subtitle="Start" selected={selected} variant="icon">
       <Handle type="source" position={Position.Right} id={HANDLES.out} />
     </BaseNode>
   );
@@ -149,19 +146,10 @@ export const RouterNode = memo(function RouterNode({ id, data, selected }: NodeP
       title={data.label}
       subtitle={data.mode === "llm" ? "Router · LLM" : "Router · Keywords"}
       selected={selected}
-      className="w-56"
+      variant="icon"
     >
       <Handle type="target" position={Position.Left} id={HANDLES.in} />
-      <div className="grid border-t py-1">
-        {rows.map((row) => (
-          <div key={row.id} className="relative flex items-center justify-end px-3 py-1.5">
-            <span className={cn("truncate text-xs", row.id === HANDLES.defaultRoute && "text-muted-foreground italic")}>
-              {row.label}
-            </span>
-            <Handle type="source" position={Position.Right} id={row.id} className="border-sky-500/70!" />
-          </div>
-        ))}
-      </div>
+      <StackedHandles rows={rows} handleClassName="border-sky-500/70!" />
     </BaseNode>
   );
 });
@@ -170,7 +158,7 @@ export const RouterNode = memo(function RouterNode({ id, data, selected }: NodeP
 
 export const EndNode = memo(function EndNode({ id, data, selected }: NodeProps<EndFlowNode>) {
   return (
-    <BaseNode id={id} kind="end" icon={SquareIcon} title={data.label} selected={selected} className="w-40">
+    <BaseNode id={id} kind="end" icon={SquareIcon} title={data.label} subtitle="End" selected={selected} variant="icon">
       <Handle type="target" position={Position.Left} id={HANDLES.in} />
     </BaseNode>
   );
@@ -178,25 +166,31 @@ export const EndNode = memo(function EndNode({ id, data, selected }: NodeProps<E
 
 /* — Logic blocks (Batch 1) — */
 
-/** Right-side branch rows with one source handle each (If, Switch, Loop). */
-function BranchRows({ rows, handleClassName }: { rows: { id: string; label: string; muted?: boolean }[]; handleClassName?: string }) {
+/** Branch source handles stacked down the card's right edge (n8n-style);
+    the branch names ride on the edges themselves. */
+function StackedHandles({ rows, handleClassName }: { rows: { id: string; label: string; muted?: boolean }[]; handleClassName?: string }) {
   return (
-    <div className="grid border-t py-1">
-      {rows.map((row) => (
-        <div key={row.id} className="relative flex items-center justify-end px-3 py-1.5">
-          <span className={cn("truncate text-xs", row.muted && "text-muted-foreground italic")}>{row.label}</span>
-          <Handle type="source" position={Position.Right} id={row.id} className={handleClassName} />
-        </div>
+    <>
+      {rows.map((row, i) => (
+        <Handle
+          key={row.id}
+          type="source"
+          position={Position.Right}
+          id={row.id}
+          className={handleClassName}
+          style={{ top: `${((i + 1) * 100) / (rows.length + 1)}%` }}
+          title={row.label}
+        />
       ))}
-    </div>
+    </>
   );
 }
 
 export const IfNode = memo(function IfNode({ id, data, selected }: NodeProps<IfFlowNode>) {
   return (
-    <BaseNode id={id} kind="if" icon={SplitIcon} title={data.label} subtitle="If · Condition" selected={selected} className="w-56">
+    <BaseNode id={id} kind="if" icon={SplitIcon} title={data.label} subtitle="Condition" selected={selected} variant="icon">
       <Handle type="target" position={Position.Left} id={HANDLES.in} />
-      <BranchRows
+      <StackedHandles
         rows={[
           { id: HANDLES.trueBranch, label: "True" },
           { id: HANDLES.falseBranch, label: "False" },
@@ -213,9 +207,9 @@ export const SwitchNode = memo(function SwitchNode({ id, data, selected }: NodeP
   useEffect(() => updateNodeInternals(id), [id, caseKey, updateNodeInternals]);
 
   return (
-    <BaseNode id={id} kind="switch" icon={ArrowLeftRightIcon} title={data.label} subtitle="Switch · Rules" selected={selected} className="w-56">
+    <BaseNode id={id} kind="switch" icon={ArrowLeftRightIcon} title={data.label} subtitle="Rules" selected={selected} variant="icon">
       <Handle type="target" position={Position.Left} id={HANDLES.in} />
-      <BranchRows
+      <StackedHandles
         rows={[
           ...data.cases.map((c) => ({ id: c.id, label: c.label })),
           { id: HANDLES.defaultRoute, label: "Default", muted: true },
@@ -228,9 +222,9 @@ export const SwitchNode = memo(function SwitchNode({ id, data, selected }: NodeP
 
 export const LoopNode = memo(function LoopNode({ id, data, selected }: NodeProps<LoopFlowNode>) {
   return (
-    <BaseNode id={id} kind="loop" icon={RepeatIcon} title={data.label} subtitle="Loop · Each line" selected={selected} className="w-56">
+    <BaseNode id={id} kind="loop" icon={RepeatIcon} title={data.label} subtitle="Each line" selected={selected} variant="icon">
       <Handle type="target" position={Position.Left} id={HANDLES.in} />
-      <BranchRows
+      <StackedHandles
         rows={[
           { id: HANDLES.loopBody, label: "Loop" },
           { id: HANDLES.loopDone, label: "Done", muted: true },
@@ -243,9 +237,9 @@ export const LoopNode = memo(function LoopNode({ id, data, selected }: NodeProps
 
 export const ApprovalNode = memo(function ApprovalNode({ id, data, selected }: NodeProps<ApprovalFlowNode>) {
   return (
-    <BaseNode id={id} kind="approval" icon={UserCheckIcon} title={data.label} subtitle="Approval · Waits in Inbox" selected={selected} className="w-56">
+    <BaseNode id={id} kind="approval" icon={UserCheckIcon} title={data.label} subtitle="Waits in Inbox" selected={selected} variant="icon">
       <Handle type="target" position={Position.Left} id={HANDLES.in} />
-      <BranchRows
+      <StackedHandles
         rows={[
           { id: HANDLES.approved, label: "Approved" },
           { id: HANDLES.rejected, label: "Rejected" },
@@ -278,14 +272,12 @@ function SimpleLogicNode({
   width?: string;
   noOut?: boolean;
 }) {
+  void summary;
+  void width;
+  const caption = subtitle.includes("·") ? subtitle.split("·")[1]?.trim() : subtitle;
   return (
-    <BaseNode id={id} kind={kind} icon={icon} title={title} subtitle={subtitle} selected={selected} className={width}>
+    <BaseNode id={id} kind={kind} icon={icon} title={title} subtitle={caption} selected={selected} variant="icon">
       <Handle type="target" position={Position.Left} id={HANDLES.in} />
-      {summary && (
-        <div className="border-t px-3 py-2">
-          <p className="truncate text-[11px] text-muted-foreground">{summary}</p>
-        </div>
-      )}
       {!noOut && <Handle type="source" position={Position.Right} id={HANDLES.out} />}
     </BaseNode>
   );

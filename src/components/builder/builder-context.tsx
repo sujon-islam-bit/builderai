@@ -10,10 +10,18 @@ interface BuilderContextValue {
   nodeStatus: Record<string, NodeRunStatus>;
   /** Validation issues per node id */
   issuesByNode: Record<string, GraphIssue[]>;
+  /** Node-level actions for the selected-node floating toolbar */
+  onDuplicateNode?: (nodeId: string) => void;
+  onDeleteNode?: (nodeId: string) => void;
 }
 
 export const BuilderContext = createContext<BuilderContextValue>({ nodeStatus: {}, issuesByNode: {} });
 export function useNodeUiState(nodeId: string) {
   const { nodeStatus, issuesByNode } = useContext(BuilderContext);
   return { status: nodeStatus[nodeId], issues: issuesByNode[nodeId] ?? [] };
+}
+
+export function useNodeActions() {
+  const { onDuplicateNode, onDeleteNode } = useContext(BuilderContext);
+  return { onDuplicateNode, onDeleteNode };
 }

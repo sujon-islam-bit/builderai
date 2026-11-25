@@ -19,7 +19,12 @@ async function BuilderLoader({ params }: { params: Promise<{ id: string }> }) {
   if (!agent) notFound();
 
   const graph = parseAgentGraph(agent.graph) ?? createDefaultGraph();
-  return <AgentBuilder agent={{ id: agent.id, name: agent.name, description: agent.description }} initialGraph={graph} />;
+  return (
+    <AgentBuilder
+      agent={{ id: agent.id, name: agent.name, description: agent.description, favorite: agent.favorite, published: agent.published }}
+      initialGraph={graph}
+    />
+  );
 }
 
 function BuilderSkeleton() {

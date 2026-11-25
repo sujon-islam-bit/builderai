@@ -37,13 +37,21 @@ export const HANDLES = {
 const label = z.string().trim().min(1, "Label is required").max(80);
 const position = z.object({ x: z.number(), y: z.number() });
 
+/** Notes live on every node kind (the node settings panel's Settings tab). */
+const noteFields = {
+  notes: z.string().max(2000).optional(),
+  displayNote: z.boolean().optional(),
+};
+
 export const startNodeDataSchema = z.object({
+  ...noteFields,
   label,
   /** Shown in the test chat before the first message */
   welcomeMessage: z.string().max(500).default(""),
 });
 
 export const agentNodeDataSchema = z.object({
+  ...noteFields,
   label,
   model: z.string().min(1),
   systemPrompt: z.string().max(20_000),
@@ -58,6 +66,7 @@ export const agentNodeDataSchema = z.object({
 });
 
 export const toolNodeDataSchema = z.object({
+  ...noteFields,
   label,
   /** Key into the tool catalog (src/lib/tools/catalog.ts) */
   toolId: z.string().min(1),
@@ -77,6 +86,7 @@ export const routeSchema = z.object({
 });
 
 export const routerNodeDataSchema = z.object({
+  ...noteFields,
   label,
   /** `llm` asks Claude to classify; `keyword` does simple substring matching */
   mode: z.enum(["llm", "keyword"]),
@@ -88,7 +98,7 @@ export const routerNodeDataSchema = z.object({
   routes: z.array(routeSchema).min(1).max(8),
 });
 
-export const endNodeDataSchema = z.object({ label });
+export const endNodeDataSchema = z.object({ label, ...noteFields });
 
 /* — Logic blocks (customization Batch 1, 2026-11-25) —
    Plain-data steps that run without an AI call. They work on the run's
@@ -116,6 +126,7 @@ export const textSourceSchema = z.enum(["text", "input", "last_output", "var"]);
 export type TextSource = z.infer<typeof textSourceSchema>;
 
 export const ifNodeDataSchema = z.object({
+  ...noteFields,
   label,
   source: textSourceSchema.default("text"),
   /** Used when source is "var" */
@@ -132,6 +143,7 @@ export const switchCaseSchema = z.object({
 });
 
 export const switchNodeDataSchema = z.object({
+  ...noteFields,
   label,
   source: textSourceSchema.default("text"),
   varName: z.string().max(60).default(""),
@@ -147,6 +159,7 @@ export const setFieldSchema = z.object({
 });
 
 export const setNodeDataSchema = z.object({
+  ...noteFields,
   label,
   fields: z.array(setFieldSchema).min(1).max(10),
   /** When set, the working text becomes this (templates allowed) */
@@ -154,17 +167,20 @@ export const setNodeDataSchema = z.object({
 });
 
 export const codeNodeDataSchema = z.object({
+  ...noteFields,
   label,
   /** JavaScript run in a small sandbox: `input`, `text`, `vars` are available; return the new text. */
   code: z.string().max(20_000).default(""),
 });
 
 export const waitNodeDataSchema = z.object({
+  ...noteFields,
   label,
   seconds: z.number().int().min(1).max(120).default(5),
 });
 
 export const loopNodeDataSchema = z.object({
+  ...noteFields,
   label,
   source: z.enum(["text", "input", "last_output"]).default("text"),
   /** Safety cap: at most this many lines are processed */
@@ -172,6 +188,7 @@ export const loopNodeDataSchema = z.object({
 });
 
 export const datetimeNodeDataSchema = z.object({
+  ...noteFields,
   label,
   operation: z.enum(["now", "format", "add", "subtract"]).default("now"),
   amount: z.number().int().min(0).max(100_000).default(0),
@@ -179,11 +196,12 @@ export const datetimeNodeDataSchema = z.object({
   format: z.enum(["iso", "date", "time", "datetime", "readable"]).default("readable"),
 });
 
-export const mergeNodeDataSchema = z.object({ label });
+export const mergeNodeDataSchema = z.object({ label, ...noteFields });
 
-export const noopNodeDataSchema = z.object({ label });
+export const noopNodeDataSchema = z.object({ label, ...noteFields });
 
 export const stopNodeDataSchema = z.object({
+  ...noteFields,
   label,
   /** Shown as the run's final text (and as the error when failRun is on) */
   message: z.string().max(1000).default(""),
@@ -196,6 +214,7 @@ export const stopNodeDataSchema = z.object({
    rejects it there. The run then continues down the matching output. */
 
 export const approvalNodeDataSchema = z.object({
+  ...noteFields,
   label,
   /** The question shown in the Inbox ("Send this email?") */
   message: z.string().max(1000).default(""),

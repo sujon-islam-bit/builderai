@@ -40,6 +40,8 @@ interface ConfigPanelProps {
   onSelectNode: (nodeId: string | null) => void;
   onSettingsChange: (settings: GraphSettings) => void;
   onRename: () => void;
+  /** Inside the node settings modal the header row is the modal's own. */
+  bare?: boolean;
 }
 
 /** Right-hand "Configure" tab: settings for the selected node, or the whole agent when nothing is selected. */
@@ -141,24 +143,26 @@ export function ConfigPanel(props: ConfigPanelProps) {
 
   return (
     <div className="grid gap-6">
-      <div className="flex items-center gap-2">
-        <span className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${accent.tile}`}>{accent.label}</span>
-        <code className="truncate font-mono text-[11px] text-muted-foreground">{selected.id}</code>
-        <div className="ml-auto flex gap-0.5">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={() => props.onDeleteNode(selected.id)}
-            aria-label="Delete node"
-            className="text-muted-foreground hover:text-destructive"
-          >
-            <Trash2Icon />
-          </Button>
-          <Button variant="ghost" size="icon-sm" onClick={() => onSelectNode(null)} aria-label="Close panel" className="text-muted-foreground">
-            <XIcon />
-          </Button>
+      {!props.bare && (
+        <div className="flex items-center gap-2">
+          <span className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${accent.tile}`}>{accent.label}</span>
+          <code className="truncate font-mono text-[11px] text-muted-foreground">{selected.id}</code>
+          <div className="ml-auto flex gap-0.5">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => props.onDeleteNode(selected.id)}
+              aria-label="Delete node"
+              className="text-muted-foreground hover:text-destructive"
+            >
+              <Trash2Icon />
+            </Button>
+            <Button variant="ghost" size="icon-sm" onClick={() => onSelectNode(null)} aria-label="Close panel" className="text-muted-foreground">
+              <XIcon />
+            </Button>
+          </div>
         </div>
-      </div>
+      )}
       {nodeIssues.length > 0 && (
         <ul className="grid gap-1 rounded-lg border border-amber-500/30 bg-amber-500/5 p-2.5 text-xs">
           {nodeIssues.map((issue, i) => (

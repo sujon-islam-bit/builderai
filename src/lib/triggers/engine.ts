@@ -127,6 +127,10 @@ export async function executeTrigger(trigger: AgentTrigger): Promise<"success" |
     await pauseTrigger(trigger, "agent-disabled");
     return "paused";
   }
+  if (!agent.published) {
+    await pauseTrigger(trigger, "agent-unpublished");
+    return "paused";
+  }
   const isStaff = userRow.role === "owner" || userRow.role === "support";
   if (adminSettings.maintenanceMode && !isStaff) return "skipped";
 

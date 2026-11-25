@@ -125,6 +125,9 @@ model Agent {
   favorite      Boolean        @default(false)
   /// Archived from the workflow card menu: hidden from the main list.
   archived      Boolean        @default(false)
+  /// Published from the editor (n8n-style): scheduled automations only fire
+  /// for published workflows. Existing rows were backfilled to true.
+  published     Boolean        @default(false)
   triggers      AgentTrigger[]
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt

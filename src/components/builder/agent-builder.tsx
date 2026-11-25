@@ -7,9 +7,7 @@ import {
   Background,
   BackgroundVariant,
   type Connection,
-  Controls,
   type IsValidConnection,
-  MiniMap,
   Panel,
   ReactFlow,
   ReactFlowProvider,
@@ -18,7 +16,25 @@ import {
   useNodesState,
   useReactFlow,
 } from "@xyflow/react";
-import { Loader2Icon, MousePointerClickIcon, SquareIcon } from "lucide-react";
+import {
+  ExternalLinkIcon,
+  Loader2Icon,
+  MaximizeIcon,
+  MousePointerClickIcon,
+  PanelRightCloseIcon,
+  PanelRightOpenIcon,
+  PlayIcon,
+  PlusIcon,
+  SearchIcon,
+  SparklesIcon,
+  SquareIcon,
+  StickyNoteIcon,
+  Wand2Icon,
+  ZoomInIcon,
+  ZoomOutIcon,
+} from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import {
   type PointerEvent as ReactPointerEvent,
@@ -35,10 +51,17 @@ import { useAgentChat } from "@/components/chat/use-agent-chat";
 import { actionErrorMessage } from "@/components/dashboard/action-errors";
 import { RenameAgentDialog } from "@/components/dashboard/rename-agent-dialog";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { saveAgentGraph } from "@/lib/actions/agents";
+import { duplicateAgent, saveAgentGraph, setAgentArchived, setAgentFavorite, setAgentPublished } from "@/lib/actions/agents";
+import { getLatestRunForAgent, type LatestRunInfo } from "@/lib/actions/runs";
 import { createNode } from "@/lib/agents/defaults";
-import { type AgentGraph, type GraphSettings, HANDLES } from "@/lib/agents/schema";
+import { type AgentGraph, type GraphSettings, HANDLES, parseAgentGraph } from "@/lib/agents/schema";
 import { type GraphIssue, validateGraph } from "@/lib/agents/validate";
 import { useMinWidth } from "@/lib/use-min-width";
 import { cn } from "@/lib/utils";
@@ -59,33 +82,15 @@ import {
   type PaletteItem,
 } from "./flow-types";
 import { NodePalette } from "./node-palette";
+import { NodeSettingsModal } from "./node-settings-modal";
 import { nodeTypes } from "./nodes/flow-nodes";
 import { setUnsavedChanges } from "./unsaved-changes";
 import { WorkflowRunDialog } from "./workflow-run-dialog";
 
 interface AgentBuilderProps {
-  agent: { id: string; name: string; description: string };
+  agent: { id: string; name: string; description: string; favorite: boolean; published: boolean };
   initialGraph: AgentGraph;
 }
-
-const MINIMAP_COLORS: Record<string, string> = {
-  start: "#10b981",
-  agent: "#8b5cf6",
-  tool: "#f59e0b",
-  router: "#0ea5e9",
-  end: "#f43f5e",
-  if: "#8b5cf6",
-  switch: "#6366f1",
-  set: "#14b8a6",
-  code: "#71717a",
-  wait: "#f97316",
-  loop: "#06b6d4",
-  datetime: "#eab308",
-  merge: "#22c55e",
-  noop: "#a1a1aa",
-  stop: "#ef4444",
-  approval: "#d97706",
-};
 
 /** For useSyncExternalStore: a "store" that never changes, used only to tell hydration
    apart from later renders. */
@@ -114,11 +119,17 @@ function BuilderInner({ agent, initialGraph }: AgentBuilderProps) {
   const [renameOpen, setRenameOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [workflowRunOpen, setWorkflowRunOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [favorite, setFavorite] = useState(agent.favorite);
+  const [published, setPublished] = useState(agent.published);
+  const [settingsNodeId, setSettingsNodeId] = useState<string | null>(null);
+  const [latestRun, setLatestRun] = useState<LatestRunInfo | null>(null);
+  const router = useRouter();
   const [nodeStatus, setNodeStatus] = useState<Record<string, NodeRunStatus>>({});
   const [traversed, setTraversed] = useState<Set<string>>(() => new Set());
   const [saving, setSaving] = useState(false);
   const canvasRef = useRef<HTMLDivElement>(null);
-  const { screenToFlowPosition, fitView } = useReactFlow();
+  const { screenToFlowPosition, fitView, zoomIn, zoomOut } = useReactFlow();
   const { resolvedTheme } = useTheme();
   // The theme is unknown during SSR. Leave React Flow's color mode unset until
   // hydration is done (the server snapshot is `false`) so the class names match.
@@ -406,6 +417,169 @@ function BuilderInner({ agent, initialGraph }: AgentBuilderProps) {
     return () => window.removeEventListener("keydown", onKey);
   }, [save]);
 
+  /* ── Editor header actions (n8n structure) ───────────── */
+  const publish = useCallback(() => {
+    if (dirty) save();
+    void setAgentPublished(agent.id, true).then((result) => {
+      if (result.ok) {
+        setPublished(true);
+        toast.success("Workflow published", { description: "Scheduled automations can now fire for it." });
+      } else {
+        toast.error("Could not publish", { description: result.error });
+      }
+    });
+  }, [agent.id, dirty, save]);
+
+  const unpublish = useCallback(() => {
+    void setAgentPublished(agent.id, false).then((result) => {
+      if (result.ok) {
+        setPublished(false);
+        toast.success("Workflow unpublished", { description: "Automations will pause at their next run." });
+      } else {
+        toast.error("Could not unpublish", { description: result.error });
+      }
+    });
+  }, [agent.id]);
+
+  const toggleFavorite = useCallback(() => {
+    const next = !favorite;
+    setFavorite(next);
+    void setAgentFavorite(agent.id, next).then((result) => {
+      if (!result.ok) {
+        setFavorite(!next);
+        toast.error("Could not update favorite", { description: result.error });
+      }
+    });
+  }, [agent.id, favorite]);
+
+  const archive = useCallback(() => {
+    void setAgentArchived(agent.id, true).then((result) => {
+      if (result.ok) router.push("/personal");
+      else toast.error("Could not archive", { description: result.error });
+    });
+  }, [agent.id, router]);
+
+  const duplicate = useCallback(() => {
+    void duplicateAgent(agent.id).then((result) => {
+      if (result.ok) router.push(`/agents/${result.data.id}`);
+      else toast.error("Could not duplicate", { description: result.error });
+    });
+  }, [agent.id, router]);
+
+  const exportGraph = useCallback(() => {
+    const blob = new Blob([JSON.stringify(graphRef.current, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `${meta.name.replace(/[^a-z0-9]+/gi, "-").toLowerCase() || "workflow"}.json`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }, [meta.name]);
+
+  const importGraph = useCallback(
+    (file: File) => {
+      void file.text().then((text) => {
+        try {
+          const parsed = parseAgentGraph(JSON.parse(text));
+          if (!parsed) throw new Error("invalid");
+          const flow = graphToFlow(parsed);
+          setNodes(flow.nodes);
+          setEdges(flow.edges);
+          setSettings(parsed.settings);
+          toast.success("Workflow imported", { description: "Review it on the canvas, then Publish to save." });
+        } catch {
+          toast.error("Could not import", { description: "That file is not a workflow JSON." });
+        }
+      });
+    },
+    [setNodes, setEdges],
+  );
+
+  const duplicateNode = useCallback(
+    (nodeId: string) => {
+      const source = nodesRef.current.find((n) => n.id === nodeId);
+      if (!source) return;
+      if (source.type === "start") {
+        toast.error("The Start node can't be duplicated");
+        return;
+      }
+      const copy = {
+        ...source,
+        id: newNodeId(source.type),
+        position: { x: source.position.x + 56, y: source.position.y + 56 },
+        selected: true,
+        data: structuredClone(source.data),
+      } as FlowNode;
+      if (copy.type === "tool") {
+        const taken = new Set(nodesRef.current.flatMap((n) => (n.type === "tool" ? [n.data.name] : [])));
+        let name = copy.data.name;
+        for (let i = 2; taken.has(name); i++) name = `${copy.data.name}_${i}`;
+        copy.data = { ...copy.data, name };
+      }
+      setNodes((all) => [...all.map((n) => (n.selected ? { ...n, selected: false } : n)), copy]);
+      setSelectedId(copy.id);
+    },
+    [setNodes],
+  );
+
+  /** Tidy Up: lay the graph out in BFS columns, tools under their agent. */
+  const tidyLayout = useCallback(() => {
+    const all = nodesRef.current;
+    const eds = edgesRef.current;
+    const start = all.find((n) => n.type === "start") ?? all[0];
+    if (!start) return;
+    const depth = new Map<string, number>([[start.id, 0]]);
+    const queue = [start.id];
+    while (queue.length) {
+      const id = queue.shift()!;
+      for (const e of eds.filter((e) => e.source === id && e.sourceHandle !== HANDLES.tools)) {
+        if (!depth.has(e.target)) {
+          depth.set(e.target, (depth.get(id) ?? 0) + 1);
+          queue.push(e.target);
+        }
+      }
+    }
+    let maxDepth = 0;
+    for (const d of depth.values()) maxDepth = Math.max(maxDepth, d);
+    let orphan = maxDepth + 1;
+    for (const n of all) if (!depth.has(n.id) && n.type !== "tool") depth.set(n.id, orphan++);
+    const rows = new Map<number, number>();
+    const positions = new Map<string, { x: number; y: number }>();
+    for (const n of all) {
+      if (n.type === "tool") continue;
+      const d = depth.get(n.id) ?? 0;
+      const row = rows.get(d) ?? 0;
+      rows.set(d, row + 1);
+      positions.set(n.id, { x: 40 + d * 320, y: 60 + row * 220 });
+    }
+    for (const n of all) {
+      if (n.type !== "tool") continue;
+      const edge = eds.find((e) => e.target === n.id && e.sourceHandle === HANDLES.tools);
+      const base = edge ? positions.get(edge.source) : undefined;
+      const siblings = all.filter(
+        (t) => t.type === "tool" && eds.some((e) => e.target === t.id && e.source === edge?.source),
+      );
+      const idx = Math.max(0, siblings.findIndex((t) => t.id === n.id));
+      positions.set(n.id, base ? { x: base.x, y: base.y + 210 + idx * 190 } : { x: 40, y: 60 });
+    }
+    setNodes((current) => current.map((n) => (positions.get(n.id) ? { ...n, position: positions.get(n.id)! } : n)));
+    requestAnimationFrame(() => fitView({ padding: 0.15, maxZoom: 1, duration: 300 }));
+  }, [fitView, setNodes]);
+
+  // The node settings modal's OUTPUT pane reads the latest run; refresh it
+  // whenever a test-chat run finishes.
+  const chatRunning = chat.isRunning;
+  useEffect(() => {
+    if (chatRunning) return;
+    let cancelled = false;
+    void getLatestRunForAgent(agent.id).then((info) => {
+      if (!cancelled) setLatestRun(info);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [agent.id, chatRunning]);
+
   // Reload / close tab: the browser's own "Leave site?" prompt.
   useEffect(() => {
     if (!dirty) return;
@@ -472,7 +646,11 @@ function BuilderInner({ agent, initialGraph }: AgentBuilderProps) {
     [nodes],
   );
 
-  const contextValue = useMemo(() => ({ nodeStatus, issuesByNode }), [nodeStatus, issuesByNode]);
+  const contextValue = useMemo(
+    () => ({ nodeStatus, issuesByNode, onDuplicateNode: duplicateNode, onDeleteNode: deleteNode }),
+    [nodeStatus, issuesByNode, duplicateNode, deleteNode],
+  );
+  const settingsNode = settingsNodeId ? (nodes.find((n) => n.id === settingsNodeId) ?? null) : null;
 
   return (
     <BuilderContext value={contextValue}>
@@ -487,7 +665,34 @@ function BuilderInner({ agent, initialGraph }: AgentBuilderProps) {
             </button>
           </div>
         )}
+        <BuilderTopbar
+          agentId={agent.id}
+          name={meta.name}
+          favorite={favorite}
+          published={published}
+          dirty={dirty}
+          saving={saving}
+          issues={issues}
+          onRename={() => setRenameOpen(true)}
+          onSave={save}
+          onShowIssues={() => {
+            selectNode(null);
+            setPanelOpen(true);
+          }}
+          onExport={exportGraph}
+          onImport={importGraph}
+          onDuplicate={duplicate}
+          onToggleFavorite={toggleFavorite}
+          onPublish={publish}
+          onUnpublish={unpublish}
+          onArchive={archive}
+          onOpenSettings={() => {
+            selectNode(null);
+            setPanelOpen(true);
+          }}
+        />
         <div className="flex min-h-0 flex-1">
+          {(wide ? chatOpen : true) && (
           <section
             style={wide ? { width: chatWidth } : undefined}
             className={cn(
@@ -527,26 +732,10 @@ function BuilderInner({ agent, initialGraph }: AgentBuilderProps) {
               toolIdForName={toolIdForName}
             />
           </section>
+          )}
           <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", !wide && pane !== "flow" && "hidden")}>
-            <BuilderTopbar
-              agentId={agent.id}
-              name={meta.name}
-              dirty={dirty}
-              saving={saving}
-              issues={issues}
-              panelOpen={panelOpen}
-              onRename={() => setRenameOpen(true)}
-              onRunWorkflow={() => setWorkflowRunOpen(true)}
-              onSave={save}
-              onFitView={() => fitView({ padding: 0.2, duration: 300 })}
-              onShowIssues={() => {
-                selectNode(null);
-                setPanelOpen(true);
-              }}
-              onTogglePanel={() => setPanelOpen((open) => !open)}
-            />
             <div className="relative flex min-h-0 flex-1">
-              <div ref={canvasRef} className="relative min-w-0 flex-1" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
+              <div ref={canvasRef} className="relative min-w-0 flex-1 bg-[#f5f5f5] dark:bg-[#121212]" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
                 <NodePalette open={paletteOpen} onOpenChange={setPaletteOpen} onAdd={(item) => addNode(item)} />
                 <ReactFlow<FlowNode, FlowEdge>
                   nodes={nodes}
@@ -557,6 +746,7 @@ function BuilderInner({ agent, initialGraph }: AgentBuilderProps) {
                   onConnect={onConnect}
                   isValidConnection={isValidConnection}
                   onNodeClick={(_, node) => selectNode(node.id)}
+                  onNodeDoubleClick={(_, node) => setSettingsNodeId(node.id)}
                   onPaneClick={() => setSelectedId(null)}
                   onNodesDelete={(deleted) => {
                     if (deleted.some((n) => n.id === selectedId)) setSelectedId(null);
@@ -568,16 +758,7 @@ function BuilderInner({ agent, initialGraph }: AgentBuilderProps) {
                   snapToGrid
                   snapGrid={[10, 10]}
                 >
-                  <Background variant={BackgroundVariant.Dots} gap={18} size={1.2} />
-                  <Controls position="bottom-left" showInteractive={false} />
-                  <MiniMap
-                    position="bottom-right"
-                    pannable
-                    zoomable
-                    nodeColor={(n) => MINIMAP_COLORS[n.type ?? ""] ?? "#888"}
-                    nodeBorderRadius={8}
-                    className="hidden! rounded-lg border sm:block!"
-                  />
+                  <Background variant={BackgroundVariant.Dots} gap={28} size={1.1} />
                   {chat.isRunning && (
                     <Panel position="top-center">
                       <div className="flex items-center gap-2 rounded-full border bg-card py-1 pr-1 pl-3 text-xs shadow-md">
@@ -595,10 +776,83 @@ function BuilderInner({ agent, initialGraph }: AgentBuilderProps) {
                     <div className="flex flex-col items-center text-center text-sm text-muted-foreground">
                       <MousePointerClickIcon className="size-6" />
                       <p className="mt-2 font-medium text-foreground">Empty canvas</p>
-                      <p>Drag a Start node and an Agent from the left to begin.</p>
+                      <p>Use the + button on the right to add your first step.</p>
                     </div>
                   </div>
                 )}
+
+                {/* Right-edge toolbar (n8n-style) */}
+                <div className="absolute top-3 right-3 z-10 flex flex-col gap-0.5 rounded-full border bg-card p-1 shadow-md">
+                  <button type="button" onClick={() => setPaletteOpen(true)} title="Add nodes" aria-label="Add nodes" className="rounded-full p-2 text-muted-foreground hover:bg-muted hover:text-foreground">
+                    <PlusIcon className="size-5" />
+                  </button>
+                  <button type="button" onClick={() => setPaletteOpen(true)} title="Search nodes" aria-label="Search nodes" className="rounded-full p-2 text-muted-foreground hover:bg-muted hover:text-foreground">
+                    <SearchIcon className="size-5" />
+                  </button>
+                  <button type="button" disabled title="Sticky notes — coming in a later clone phase" aria-label="Sticky notes" className="rounded-full p-2 text-muted-foreground/40">
+                    <StickyNoteIcon className="size-5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPanelOpen((open) => !open)}
+                    title="Toggle side panel"
+                    aria-label="Toggle side panel"
+                    className="rounded-full p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+                  >
+                    {panelOpen ? <PanelRightCloseIcon className="size-5" /> : <PanelRightOpenIcon className="size-5" />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => (wide ? setChatOpen((open) => !open) : setPane("chat"))}
+                    title="Open in Assistant"
+                    aria-label="Open in Assistant"
+                    className="rounded-full p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+                  >
+                    <SparklesIcon className="size-5" />
+                  </button>
+                </div>
+
+                {/* Bottom-left zoom pill */}
+                <div className="absolute bottom-3 left-3 z-10 flex items-center gap-0.5 rounded-full border bg-card p-1 shadow-md">
+                  <button type="button" onClick={() => fitView({ padding: 0.2, duration: 300 })} title="Zoom to Fit" aria-label="Zoom to Fit" className="rounded-full p-2 text-muted-foreground hover:bg-muted hover:text-foreground">
+                    <MaximizeIcon className="size-4" />
+                  </button>
+                  <button type="button" onClick={() => void zoomIn({ duration: 200 })} title="Zoom In" aria-label="Zoom In" className="rounded-full p-2 text-muted-foreground hover:bg-muted hover:text-foreground">
+                    <ZoomInIcon className="size-4" />
+                  </button>
+                  <button type="button" onClick={() => void zoomOut({ duration: 200 })} title="Zoom Out" aria-label="Zoom Out" className="rounded-full p-2 text-muted-foreground hover:bg-muted hover:text-foreground">
+                    <ZoomOutIcon className="size-4" />
+                  </button>
+                  <button type="button" onClick={tidyLayout} title="Tidy Up" aria-label="Tidy Up" className="rounded-full p-2 text-muted-foreground hover:bg-muted hover:text-foreground">
+                    <Wand2Icon className="size-4" />
+                  </button>
+                </div>
+
+                {/* Bottom-centre Execute pill */}
+                <div className="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center">
+                  <button
+                    type="button"
+                    onClick={() => setWorkflowRunOpen(true)}
+                    className="flex h-10 items-center gap-2 rounded-l-full bg-neutral-900 pr-3 pl-4 text-sm font-medium text-white shadow-md hover:bg-neutral-800 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200"
+                  >
+                    <PlayIcon className="size-4" /> Execute
+                  </button>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label="Execute options"
+                        className="flex h-10 items-center rounded-r-full border-l border-white/20 bg-neutral-900 px-1.5 text-white shadow-md hover:bg-neutral-800 dark:border-neutral-900/10 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200"
+                      >
+                        <span className="text-xs">⌄</span>
+                      </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="center" className="w-56">
+                      <DropdownMenuItem onClick={() => setWorkflowRunOpen(true)}>Execute workflow</DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => (wide ? setChatOpen(true) : setPane("chat"))}>Execute from chat</DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
               </div>
               <aside
                 data-state={panelOpen ? "open" : "closed"}
@@ -630,9 +884,59 @@ function BuilderInner({ agent, initialGraph }: AgentBuilderProps) {
                 </ScrollArea>
               </aside>
             </div>
+            <div className="flex h-9 shrink-0 items-center border-t bg-background px-3 text-[13px]">
+              <Link href={`/executions?agent=${agent.id}`} className="font-medium hover:underline">
+                Logs
+              </Link>
+              <a
+                href={`/executions?agent=${agent.id}`}
+                target="_blank"
+                rel="noreferrer"
+                className="ml-auto text-muted-foreground hover:text-foreground"
+                aria-label="Open logs in a new tab"
+              >
+                <ExternalLinkIcon className="size-4" />
+              </a>
+            </div>
           </div>
         </div>
       </div>
+
+      {settingsNode && (
+        <NodeSettingsModal
+          node={settingsNode}
+          nodes={nodes}
+          edges={edges}
+          latestRun={latestRun}
+          configPanel={
+            <ConfigPanel
+              bare
+              selected={settingsNode}
+              nodes={nodes}
+              edges={edges}
+              issues={issues}
+              settings={settings}
+              agentName={meta.name}
+              agentDescription={meta.description}
+              onUpdateData={updateNodeData}
+              onDeleteNode={(id) => {
+                deleteNode(id);
+                setSettingsNodeId(null);
+              }}
+              onRemoveEdges={(predicate) => setEdges((all) => all.filter((e) => !predicate(e)))}
+              onSelectNode={selectNode}
+              onSettingsChange={setSettings}
+              onRename={() => setRenameOpen(true)}
+            />
+          }
+          onClose={() => setSettingsNodeId(null)}
+          onUpdateData={updateNodeData}
+          onExecuteStep={() => {
+            setSettingsNodeId(null);
+            setWorkflowRunOpen(true);
+          }}
+        />
+      )}
 
       <RenameAgentDialog
         agent={{ id: agent.id, ...meta }}
