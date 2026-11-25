@@ -18,6 +18,12 @@ export interface AdminSettings {
   /** The one-setting AI provider swap (Settings page). */
   provider: "gemini" | "claude" | "openai";
   model: string;
+  /**
+   * Provider API keys saved from the Settings page (owner only). The runtime
+   * prefers these over the server environment variables. Never sent to the
+   * browser — the settings page strips them and shows only a masked hint.
+   */
+  apiKeys: Partial<Record<"gemini" | "claude" | "openai", string>>;
   siteName: string;
   maintenanceMode: boolean;
   emailSignIn: boolean;
@@ -63,7 +69,12 @@ export interface CustomTemplate {
 
 export const DEFAULT_SETTINGS: AdminSettings = {
   provider: "gemini",
-  model: "gemini-3.8-flash",
+  // On 2026-11-24 evening the full Flash models (3.8, 3.5) kept answering
+  // 503 "high demand" on the free tier while the Lite model answered at
+  // once, so Lite is the starting default; the owner can switch this in
+  // Admin → Settings at any time.
+  model: "gemini-3.5-flash-lite",
+  apiKeys: {},
   siteName: "BuilderAI",
   maintenanceMode: false,
   emailSignIn: true,

@@ -97,6 +97,8 @@ export function describeRunError(error: unknown, recursionLimit?: number): strin
   }
   if (error instanceof Error) {
     if (error.name === "AbortError") return "Run stopped.";
+    // OpenAI-compatible providers (Gemini/OpenAI) phrase their own errors.
+    if (/^(Gemini|OpenAI) API/.test(error.message)) return error.message;
     if (/authentication method|api[_ ]?key/i.test(error.message)) {
       return "No Anthropic credentials found. Set ANTHROPIC_API_KEY in .env and restart the server.";
     }

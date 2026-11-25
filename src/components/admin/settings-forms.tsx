@@ -7,8 +7,10 @@ import {
   addBlockedDomain,
   inviteAdmin,
   removeAdmin,
+  removeApiKey,
   removeBlockedDomain,
   saveSettings,
+  setApiKey,
   type ActionResult,
 } from "@/lib/actions/admin";
 import type { AdminSettings } from "@/lib/admin/settings";
@@ -54,15 +56,46 @@ export function ToggleRow({
 
 /* ─── Settings page ─── */
 
+/** Masked per-provider key state for the Settings page (values stay server-side). */
+export interface ApiKeyInfo {
+  panelHint: string | null;
+  envSet: boolean;
+}
+
 export function SettingsForm({
   initial,
-  keyStatus,
+  keyInfo,
 }: {
-  initial: AdminSettings;
-  keyStatus: Record<string, boolean>;
+  initial: Omit<AdminSettings, "apiKeys">;
+  keyInfo: Record<string, ApiKeyInfo>;
 }) {
   const { pending, save } = useSave();
+  const router = useRouter();
   const [s, setS] = useState(initial);
+  const [keyInput, setKeyInput] = useState("");
+  const [keyPending, startKey] = useTransition();
+  const info = keyInfo[s.provider] ?? { panelHint: null, envSet: false };
+
+  function saveKey() {
+    startKey(async () => {
+      const res = await setApiKey(s.provider, keyInput);
+      if (res.ok) {
+        toast.success("API key saved.");
+        setKeyInput("");
+        router.refresh();
+      } else toast.error(res.message);
+    });
+  }
+
+  function removeKey() {
+    startKey(async () => {
+      const res = await removeApiKey(s.provider);
+      if (res.ok) {
+        toast.success("API key removed.");
+        router.refresh();
+      } else toast.error(res.message);
+    });
+  }
   const providers: { id: AdminSettings["provider"]; label: string; envKey: string }[] = [
     { id: "gemini", label: "Gemini", envKey: "GEMINI_API_KEY" },
     { id: "claude", label: "Claude", envKey: "ANTHROPIC_API_KEY" },
@@ -97,13 +130,46 @@ export function SettingsForm({
             className={fieldCls + " mt-1"}
           />
         </label>
-        <p className="mt-3 text-[13px] text-muted-foreground">
-          API key:{" "}
-          {keyStatus[s.provider]
-            ? "set in the server environment."
-            : "not set — add it to the server environment (Vercel) for this provider."}{" "}
-          Keys never live in this panel.
-        </p>
+        <div className="mt-4 max-w-md">
+          <span className="text-[11px] font-medium tracking-[0.14em] text-muted-foreground uppercase">
+            API key — {providers.find((p) => p.id === s.provider)?.label}
+          </span>
+          {info.panelHint && (
+            <p className="mt-1.5 flex items-center gap-2 text-[13px]">
+              <span>
+                Saved in this panel: <span className="font-medium">{info.panelHint}</span>
+              </span>
+              <button
+                type="button"
+                onClick={removeKey}
+                disabled={keyPending}
+                className="font-medium text-destructive hover:underline disabled:opacity-50"
+              >
+                Remove
+              </button>
+            </p>
+          )}
+          <div className="mt-1.5 flex flex-wrap gap-2">
+            <input
+              type="password"
+              value={keyInput}
+              onChange={(e) => setKeyInput(e.target.value)}
+              placeholder={info.panelHint ? "Paste a new key to replace it" : "Paste the API key"}
+              autoComplete="off"
+              className={fieldCls + " min-w-52 flex-1"}
+            />
+            <button type="button" onClick={saveKey} disabled={keyPending || !keyInput.trim()} className={primaryBtn}>
+              Save key
+            </button>
+          </div>
+          <p className="mt-1.5 text-[13px] text-muted-foreground">
+            {info.panelHint
+              ? "Agent runs use this key."
+              : info.envSet
+                ? "No panel key yet — runs use the server environment key. Paste a key to override it."
+                : "No key yet — paste one here so the agents can run."}
+          </p>
+        </div>
       </Card>
 
       <Card>

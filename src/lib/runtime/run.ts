@@ -4,7 +4,8 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { GraphRecursionError } from "@langchain/langgraph";
 import type { AgentGraph } from "@/lib/agents/schema";
 import { validateGraph } from "@/lib/agents/validate";
-import { describeRunError, getAnthropicClient } from "./anthropic";
+import { describeRunError } from "./anthropic";
+import { getAiClient } from "./provider";
 import { compileAgentGraph } from "./compile";
 import type { RunEvent } from "./events";
 import { memoryStore, type MemoryStore } from "./memory";
@@ -72,7 +73,7 @@ export async function* runAgentGraph(options: RunOptions): AsyncGenerator<RunEve
 
   try {
     const ctx: RuntimeContext = {
-      anthropic: options.anthropic ?? getAnthropicClient(),
+      anthropic: options.anthropic ?? (await getAiClient()),
       signal,
       conversationId,
       memory,

@@ -184,10 +184,43 @@ export async function deleteCustomTemplate(templateId: string, name: string): Pr
 
 export async function saveSettings(patch: Partial<AdminSettings>, label: string): Promise<ActionResult> {
   const admin = await assertAdmin();
+  // API keys are managed only through setApiKey/removeApiKey below, so a
+  // settings save can never overwrite them with a stripped client copy.
+  delete patch.apiKeys;
   await saveAdminSettings(patch);
   bustSettingsCache();
   await logAdminAction(admin.id, `Saved ${label}`, "Settings");
   return done("Changes saved.");
+}
+
+const API_KEY_PROVIDERS = ["gemini", "claude", "openai"] as const;
+
+export async function setApiKey(provider: string, key: string): Promise<ActionResult> {
+  const admin = await assertAdmin();
+  if (!API_KEY_PROVIDERS.includes(provider as (typeof API_KEY_PROVIDERS)[number])) {
+    return { ok: false, message: "Unknown provider." };
+  }
+  const clean = key.trim();
+  if (clean.length < 10) return { ok: false, message: "That key looks too short — paste the full key." };
+  const settings = await getAdminSettings();
+  await saveAdminSettings({ apiKeys: { ...settings.apiKeys, [provider]: clean } });
+  bustSettingsCache();
+  await logAdminAction(admin.id, `Set ${provider} API key`, "Settings");
+  return done("API key saved.");
+}
+
+export async function removeApiKey(provider: string): Promise<ActionResult> {
+  const admin = await assertAdmin();
+  if (!API_KEY_PROVIDERS.includes(provider as (typeof API_KEY_PROVIDERS)[number])) {
+    return { ok: false, message: "Unknown provider." };
+  }
+  const settings = await getAdminSettings();
+  const next = { ...settings.apiKeys };
+  delete next[provider as keyof typeof next];
+  await saveAdminSettings({ apiKeys: next });
+  bustSettingsCache();
+  await logAdminAction(admin.id, `Removed ${provider} API key`, "Settings");
+  return done("API key removed.");
 }
 
 export async function addBlockedDomain(domain: string): Promise<ActionResult> {
