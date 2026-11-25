@@ -7,18 +7,31 @@ import { requireUser } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Credentials" };
 
-async function CredentialsData({ flag }: { flag: string | null }) {
+async function CredentialsData({ flag, openCreate }: { flag: string | null; openCreate: boolean }) {
   const user = await requireUser();
   const [credentials, ready] = await Promise.all([listCredentials(), googleConnectReady()]);
-  return <CredentialsScreen credentials={credentials} googleReady={ready} userName={user.name} userEmail={user.email} flag={flag} />;
+  return (
+    <CredentialsScreen
+      credentials={credentials}
+      googleReady={ready}
+      userName={user.name}
+      userEmail={user.email}
+      flag={flag}
+      openCreate={openCreate}
+    />
+  );
 }
 
-export default async function CredentialsPage({ searchParams }: { searchParams: Promise<{ connected?: string; error?: string }> }) {
+export default async function CredentialsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ connected?: string; error?: string; create?: string }>;
+}) {
   const params = await searchParams;
   const flag = params.connected ? "connected" : params.error ? "error" : null;
   return (
     <Suspense fallback={<Skeleton className="m-6 h-80 rounded-xl" />}>
-      <CredentialsData flag={flag} />
+      <CredentialsData flag={flag} openCreate={params.create === "1"} />
     </Suspense>
   );
 }

@@ -43,15 +43,17 @@ export function CredentialsScreen({
   userName,
   userEmail,
   flag,
+  openCreate = false,
 }: {
   credentials: CredentialSummary[];
   googleReady: boolean;
   userName: string;
   userEmail: string;
   flag: string | null;
+  openCreate?: boolean;
 }) {
   const router = useRouter();
-  const [createOpen, setCreateOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(openCreate);
 
   useEffect(() => {
     if (flag === "connected") toast.success("Gmail connected — you can use it in workflow steps now.");

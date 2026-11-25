@@ -13,7 +13,6 @@ import {
   PencilIcon,
   Trash2Icon,
   PanelLeftIcon,
-  PlusIcon,
   ScrollTextIcon,
   SearchIcon,
   SettingsIcon,
@@ -26,6 +25,7 @@ import { useEffect, useState } from "react";
 import { deleteConversation, listUserChats, renameConversation } from "@/lib/actions/conversations";
 import { getSidebarInfo, type SidebarInfo } from "@/lib/actions/sidebar";
 import { confirmLeave } from "@/components/builder/unsaved-changes";
+import { SidebarCreateMenu } from "@/components/sidebar-create-menu";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -134,15 +134,7 @@ export function AppSidebar({ flush = false }: { flush?: boolean }) {
               "sidebar-closed:pointer-events-none sidebar-closed:max-w-0 sidebar-closed:opacity-0",
             )}
           >
-            <Link
-              href="/dashboard"
-              onNavigate={confirmLeave}
-              tabIndex={collapsed ? -1 : 0}
-              className="inline-flex size-8 shrink-0 items-center justify-center rounded-md hover:bg-sidebar-accent"
-              aria-label="Agents"
-            >
-              <PlusIcon className="size-[18px]" />
-            </Link>
+            <SidebarCreateMenu />
             <span className="inline-flex size-8 shrink-0 items-center justify-center text-muted-foreground">
               <SearchIcon className="size-[18px]" />
             </span>
