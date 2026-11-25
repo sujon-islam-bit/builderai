@@ -1,8 +1,22 @@
 import "server-only";
 
 import { graphToJson } from "@/lib/agents/data";
-import { createNode, defaultAgentData, edge } from "@/lib/agents/defaults";
-import { HANDLES, type AgentGraph } from "@/lib/agents/schema";
+import {
+  createNode,
+  defaultAgentData,
+  defaultApprovalData,
+  defaultCodeData,
+  defaultDatetimeData,
+  defaultIfData,
+  defaultLoopData,
+  defaultRouterData,
+  defaultSetData,
+  defaultStopData,
+  defaultSwitchData,
+  defaultWaitData,
+  edge,
+} from "@/lib/agents/defaults";
+import { HANDLES, parseAgentGraph, type AgentGraph, type GraphNode } from "@/lib/agents/schema";
 import { validateGraph } from "@/lib/agents/validate";
 import { agentLimitError } from "@/lib/billing";
 import { prisma } from "@/lib/prisma";
@@ -64,4 +78,507 @@ export async function createAgentFromSpec(
     select: { id: true, name: true },
   });
   return { ok: true, id: agent.id, name: agent.name };
+}
+
+/* ------------------------------------------------------------------ */
+/* v2 — full workflows: the assistant describes nodes + edges as a     */
+/* plain spec; this module turns it into a validated canvas graph.     */
+/* ------------------------------------------------------------------ */
+
+export interface WorkflowNodeSpec {
+  key: string;
+  kind: string;
+  label?: string;
+  system_prompt?: string;
+  tools?: string[];
+  welcome_message?: string;
+  fields?: { name: string; value: string }[];
+  output_template?: string;
+  source?: string;
+  var_name?: string;
+  operator?: string;
+  value?: string;
+  cases?: { label: string; operator?: string; value?: string }[];
+  code?: string;
+  seconds?: number;
+  max_items?: number;
+  operation?: string;
+  amount?: number;
+  unit?: string;
+  format?: string;
+  message?: string;
+  fail_run?: boolean;
+  instructions?: string;
+  routes?: { label: string; description?: string }[];
+}
+
+export interface WorkflowEdgeSpec {
+  from: string;
+  to: string;
+  branch?: string;
+}
+
+export interface WorkflowSpec {
+  name: string;
+  description?: string;
+  nodes: WorkflowNodeSpec[];
+  edges: WorkflowEdgeSpec[];
+}
+
+const OPERATORS = [
+  "contains",
+  "not_contains",
+  "equals",
+  "not_equals",
+  "starts_with",
+  "ends_with",
+  "is_empty",
+  "is_not_empty",
+  "greater_than",
+  "less_than",
+] as const;
+const TEXT_SOURCES = ["text", "input", "last_output", "var"] as const;
+const LOOP_SOURCES = ["text", "input", "last_output"] as const;
+const DT_OPERATIONS = ["now", "format", "add", "subtract"] as const;
+const DT_UNITS = ["minutes", "hours", "days", "weeks", "months"] as const;
+const DT_FORMATS = ["iso", "date", "time", "datetime", "readable"] as const;
+const NODE_KINDS = [
+  "start",
+  "agent",
+  "router",
+  "if",
+  "switch",
+  "set",
+  "code",
+  "wait",
+  "loop",
+  "datetime",
+  "merge",
+  "noop",
+  "stop",
+  "approval",
+  "end",
+] as const;
+
+function pick<T extends readonly string[]>(value: string | undefined, allowed: T, fallback: T[number]): T[number] {
+  return value && (allowed as readonly string[]).includes(value) ? (value as T[number]) : fallback;
+}
+
+function cleanKey(raw: string, index: number): string {
+  const key = raw.trim().replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 40);
+  return key || `n${index + 1}`;
+}
+
+/**
+ * Turn the assistant's node/edge spec into a canvas graph. Positions are
+ * auto-laid-out left-to-right by depth from Start. Returns the graph or a
+ * plain-language error the assistant can fix and retry.
+ */
+export function buildGraphFromSpec(
+  spec: WorkflowSpec,
+): { ok: true; graph: AgentGraph } | { ok: false; error: string } {
+  if (!Array.isArray(spec.nodes) || spec.nodes.length === 0) {
+    return { ok: false, error: "The workflow needs at least one step." };
+  }
+  if (spec.nodes.length > 30) return { ok: false, error: "That workflow is too big — keep it to 30 steps or fewer." };
+
+  // Unique, safe keys.
+  const usedKeys = new Set<string>();
+  const nodesSpec = spec.nodes.map((n, i) => {
+    let key = cleanKey(n.key || `n${i + 1}`, i);
+    while (usedKeys.has(key)) key = `${key}_x`;
+    usedKeys.add(key);
+    return { ...n, key };
+  });
+
+  // Exactly one Start and one End: add whichever is missing.
+  if (!nodesSpec.some((n) => n.kind === "start")) {
+    nodesSpec.unshift({ key: "start", kind: "start" });
+    usedKeys.add("start");
+  }
+  if (!nodesSpec.some((n) => n.kind === "end")) {
+    nodesSpec.push({ key: "end", kind: "end" });
+    usedKeys.add("end");
+  }
+
+  const branchIds = new Map<string, Map<string, string>>(); // nodeKey -> branch label -> handle id
+  const nodes: GraphNode[] = [];
+  const toolNodes: GraphNode[] = [];
+  const toolEdges: AgentGraph["edges"] = [];
+
+  for (const n of nodesSpec) {
+    const kind = pick(n.kind, NODE_KINDS, "noop");
+    const pos = { x: 0, y: 0 };
+    switch (kind) {
+      case "start":
+        nodes.push({ id: n.key, type: "start", position: pos, data: { label: n.label?.slice(0, 60) || "Start", welcomeMessage: (n.welcome_message ?? "").slice(0, 500) } });
+        break;
+      case "agent": {
+        nodes.push({
+          id: n.key,
+          type: "agent",
+          position: pos,
+          data: defaultAgentData({
+            label: (n.label || spec.name).slice(0, 60),
+            systemPrompt: (n.system_prompt ?? "You are a helpful, concise assistant.").slice(0, 20_000),
+          }),
+        });
+        const toolIds = [...new Set(n.tools ?? [])].filter((id) => TOOL_CATALOG.some((t) => t.id === id)).slice(0, 5);
+        toolIds.forEach((toolId, i) => {
+          const id = `${n.key}-tool-${toolId}`;
+          toolNodes.push(createNode("tool", id, { x: 0, y: 0 }, toolId));
+          toolEdges.push(edge(n.key, id, HANDLES.tools, HANDLES.in));
+          void i;
+        });
+        break;
+      }
+      case "router": {
+        const routes = (n.routes ?? []).slice(0, 6).map((r, i) => ({
+          id: `route_${i + 1}`,
+          label: (r.label || `Route ${i + 1}`).slice(0, 60),
+          description: (r.description ?? "").slice(0, 300),
+          keywords: [],
+        }));
+        if (routes.length < 2) {
+          routes.push(
+            { id: `route_${routes.length + 1}`, label: "Route A", description: "", keywords: [] },
+            { id: `route_${routes.length + 2}`, label: "Route B", description: "", keywords: [] },
+          );
+        }
+        const map = new Map<string, string>();
+        routes.forEach((r) => map.set(r.label.toLowerCase(), r.id));
+        map.set("default", HANDLES.defaultRoute);
+        branchIds.set(n.key, map);
+        nodes.push({
+          id: n.key,
+          type: "router",
+          position: pos,
+          data: defaultRouterData({
+            label: (n.label || "Router").slice(0, 60),
+            instructions: (n.instructions ?? "").slice(0, 2_000),
+            routes,
+          }),
+        });
+        break;
+      }
+      case "if":
+        nodes.push({
+          id: n.key,
+          type: "if",
+          position: pos,
+          data: defaultIfData({
+            label: (n.label || "If").slice(0, 60),
+            source: pick(n.source, TEXT_SOURCES, "text"),
+            varName: (n.var_name ?? "").slice(0, 60),
+            operator: pick(n.operator, OPERATORS, "contains"),
+            value: (n.value ?? "").slice(0, 2_000),
+          }),
+        });
+        break;
+      case "switch": {
+        const cases = (n.cases ?? []).slice(0, 8).map((c, i) => ({
+          id: `case_${i + 1}`,
+          label: (c.label || `Case ${i + 1}`).slice(0, 60),
+          operator: pick(c.operator, OPERATORS, "contains"),
+          value: (c.value ?? "").slice(0, 2_000),
+        }));
+        if (cases.length === 0) return { ok: false, error: `The Switch step "${n.key}" needs at least one case.` };
+        const map = new Map<string, string>();
+        cases.forEach((c) => map.set(c.label.toLowerCase(), c.id));
+        branchIds.set(n.key, map);
+        nodes.push({
+          id: n.key,
+          type: "switch",
+          position: pos,
+          data: defaultSwitchData({
+            label: (n.label || "Switch").slice(0, 60),
+            source: pick(n.source, TEXT_SOURCES, "text"),
+            varName: (n.var_name ?? "").slice(0, 60),
+            cases,
+          }),
+        });
+        break;
+      }
+      case "set": {
+        const fields = (n.fields ?? [])
+          .filter((f) => /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(f.name ?? ""))
+          .slice(0, 10)
+          .map((f) => ({ name: f.name.slice(0, 60), value: (f.value ?? "").slice(0, 4_000) }));
+        if (fields.length === 0) return { ok: false, error: `The Set step "${n.key}" needs at least one field (name + value).` };
+        nodes.push({
+          id: n.key,
+          type: "set",
+          position: pos,
+          data: defaultSetData({
+            label: (n.label || "Set").slice(0, 60),
+            fields,
+            outputTemplate: (n.output_template ?? "").slice(0, 4_000),
+          }),
+        });
+        break;
+      }
+      case "code":
+        nodes.push({
+          id: n.key,
+          type: "code",
+          position: pos,
+          data: defaultCodeData({ label: (n.label || "Code").slice(0, 60), code: (n.code ?? "return text;").slice(0, 20_000) }),
+        });
+        break;
+      case "wait":
+        nodes.push({
+          id: n.key,
+          type: "wait",
+          position: pos,
+          data: defaultWaitData({ label: (n.label || "Wait").slice(0, 60), seconds: Math.min(120, Math.max(1, Math.round(n.seconds ?? 5))) }),
+        });
+        break;
+      case "loop":
+        nodes.push({
+          id: n.key,
+          type: "loop",
+          position: pos,
+          data: defaultLoopData({
+            label: (n.label || "Loop").slice(0, 60),
+            source: pick(n.source, LOOP_SOURCES, "text"),
+            maxItems: Math.min(10, Math.max(1, Math.round(n.max_items ?? 10))),
+          }),
+        });
+        break;
+      case "datetime":
+        nodes.push({
+          id: n.key,
+          type: "datetime",
+          position: pos,
+          data: defaultDatetimeData({
+            label: (n.label || "Date & Time").slice(0, 60),
+            operation: pick(n.operation, DT_OPERATIONS, "now"),
+            amount: Math.min(100_000, Math.max(0, Math.round(n.amount ?? 0))),
+            unit: pick(n.unit, DT_UNITS, "days"),
+            format: pick(n.format, DT_FORMATS, "readable"),
+          }),
+        });
+        break;
+      case "merge":
+        nodes.push({ id: n.key, type: "merge", position: pos, data: { label: (n.label || "Merge").slice(0, 60) } });
+        break;
+      case "noop":
+        nodes.push({ id: n.key, type: "noop", position: pos, data: { label: (n.label || "No operation").slice(0, 60) } });
+        break;
+      case "stop":
+        nodes.push({
+          id: n.key,
+          type: "stop",
+          position: pos,
+          data: defaultStopData({
+            label: (n.label || "Stop").slice(0, 60),
+            message: (n.message ?? "").slice(0, 1_000),
+            failRun: n.fail_run ?? true,
+          }),
+        });
+        break;
+      case "approval":
+        nodes.push({
+          id: n.key,
+          type: "approval",
+          position: pos,
+          data: defaultApprovalData({
+            label: (n.label || "Human approval").slice(0, 60),
+            message: (n.message || "Approve this step?").slice(0, 500),
+          }),
+        });
+        break;
+      case "end":
+        nodes.push({ id: n.key, type: "end", position: pos, data: { label: (n.label || "End").slice(0, 60) } });
+        break;
+    }
+  }
+
+  const kindOf = new Map(nodesSpec.map((n) => [n.key, pick(n.kind, NODE_KINDS, "noop")]));
+  const edges: AgentGraph["edges"] = [];
+  const branchUse = new Map<string, number>();
+  for (const e of spec.edges ?? []) {
+    if (!usedKeys.has(e.from) || !usedKeys.has(e.to) || e.from === e.to) continue;
+    const fromKind = kindOf.get(e.from);
+    let handle: string = HANDLES.out;
+    if (fromKind === "if") {
+      handle = e.branch === "false" ? HANDLES.falseBranch : HANDLES.trueBranch;
+    } else if (fromKind === "approval") {
+      const count = branchUse.get(e.from) ?? 0;
+      branchUse.set(e.from, count + 1);
+      handle = e.branch === "rejected" ? HANDLES.rejected : e.branch === "approved" ? HANDLES.approved : count === 0 ? HANDLES.approved : HANDLES.rejected;
+    } else if (fromKind === "loop") {
+      const count = branchUse.get(e.from) ?? 0;
+      branchUse.set(e.from, count + 1);
+      handle = e.branch === "done" ? HANDLES.loopDone : e.branch === "loop" ? HANDLES.loopBody : count === 0 ? HANDLES.loopBody : HANDLES.loopDone;
+    } else if (fromKind === "switch" || fromKind === "router") {
+      const map = branchIds.get(e.from);
+      const found = e.branch ? map?.get(e.branch.toLowerCase()) : undefined;
+      handle = found ?? (fromKind === "router" ? HANDLES.defaultRoute : (map?.values().next().value as string) ?? HANDLES.out);
+    }
+    edges.push(edge(e.from, e.to, handle, HANDLES.in));
+  }
+
+  // If the model forgot to wire Start (or End), connect the obvious chain.
+  const hasIncoming = new Set(edges.map((e) => e.target));
+  const startNode = nodes.find((n) => n.type === "start");
+  if (startNode && !edges.some((e) => e.source === startNode.id)) {
+    const first = nodes.find((n) => n.type !== "start" && n.type !== "end" && !hasIncoming.has(n.id)) ?? nodes.find((n) => n.type === "agent");
+    if (first) edges.push(edge(startNode.id, first.id));
+  }
+
+  // Auto-layout: depth by BFS from Start (flow edges only), stack per depth.
+  const depth = new Map<string, number>();
+  const start = nodes.find((n) => n.type === "start");
+  if (start) {
+    depth.set(start.id, 0);
+    const queue = [start.id];
+    while (queue.length) {
+      const current = queue.shift() as string;
+      const d = depth.get(current) ?? 0;
+      for (const e of edges) {
+        if (e.source === current && !depth.has(e.target)) {
+          depth.set(e.target, d + 1);
+          queue.push(e.target);
+        }
+      }
+    }
+  }
+  let maxDepth = 0;
+  for (const n of nodes) if (!depth.has(n.id)) depth.set(n.id, ++maxDepth + 1);
+  const perDepth = new Map<number, number>();
+  for (const n of nodes) {
+    const d = depth.get(n.id) ?? 0;
+    const row = perDepth.get(d) ?? 0;
+    perDepth.set(d, row + 1);
+    n.position = { x: 40 + d * 300, y: 80 + row * 190 };
+  }
+  for (const t of toolNodes) {
+    const owner = nodes.find((n) => toolEdges.some((e) => e.source === n.id && e.target === t.id));
+    const idx = toolNodes.filter((x) => toolEdges.some((e) => e.target === x.id && e.source === owner?.id)).indexOf(t);
+    t.position = { x: (owner?.position.x ?? 40) - 40 + idx * 190, y: (owner?.position.y ?? 80) + 230 };
+  }
+
+  const graph: AgentGraph = {
+    version: 1,
+    settings: { recursionLimit: 40 },
+    nodes: [...nodes, ...toolNodes],
+    edges: [...edges, ...toolEdges],
+  };
+  const errors = validateGraph(graph).filter((i) => i.level === "error");
+  if (errors.length > 0) return { ok: false, error: errors.map((e) => e.message).join(" ") };
+  return { ok: true, graph };
+}
+
+/** Create a full workflow (any blocks) from the assistant's spec. */
+export async function createWorkflowFromSpec(
+  userId: string,
+  spec: WorkflowSpec,
+): Promise<{ ok: true; id: string; name: string } | { ok: false; error: string }> {
+  const limit = await agentLimitError(userId);
+  if (limit) return { ok: false, error: limit };
+  const built = buildGraphFromSpec(spec);
+  if (!built.ok) return built;
+  const name = spec.name.trim().slice(0, 80) || "Untitled workflow";
+  const agent = await prisma.agent.create({
+    data: { userId, name, description: (spec.description ?? "").trim().slice(0, 300), graph: graphToJson(built.graph) },
+    select: { id: true, name: true },
+  });
+  return { ok: true, id: agent.id, name: agent.name };
+}
+
+/** Find one of the user's agents by id or by (partial) name. */
+export async function resolveAgentRef(userId: string, ref: string) {
+  const agents = await prisma.agent.findMany({
+    where: { userId },
+    select: { id: true, name: true, description: true, graph: true, disabled: true },
+    orderBy: { createdAt: "asc" },
+    take: 100,
+  });
+  const wanted = ref.trim().toLowerCase();
+  return (
+    agents.find((a) => a.id === ref) ??
+    agents.find((a) => a.name.toLowerCase() === wanted) ??
+    agents.find((a) => a.name.toLowerCase().includes(wanted)) ??
+    null
+  );
+}
+
+/** A plain-words description of an agent's flow, for get_agent. */
+export function describeGraph(name: string, graph: AgentGraph): string {
+  const label = (n: GraphNode) => (n.data as { label?: string }).label || n.type;
+  const lines = graph.nodes
+    .filter((n) => n.type !== "tool")
+    .map((n) => {
+      let extra = "";
+      if (n.type === "agent") {
+        const tools = graph.edges
+          .filter((e) => e.source === n.id && e.sourceHandle === HANDLES.tools)
+          .map((e) => graph.nodes.find((t) => t.id === e.target))
+          .map((t) => (t?.data as { toolId?: string })?.toolId ?? "tool")
+          .join(", ");
+        const prompt = (n.data as { systemPrompt?: string }).systemPrompt ?? "";
+        extra = ` — prompt: "${prompt.slice(0, 160)}"${tools ? `; tools: ${tools}` : ""}`;
+      } else if (n.type === "set") {
+        const fields = (n.data as { fields?: { name: string; value: string }[] }).fields ?? [];
+        extra = ` — sets ${fields.map((f) => `${f.name} = "${f.value.slice(0, 60)}"`).join(", ")}`;
+      } else if (n.type === "if") {
+        const d = n.data as { source: string; operator: string; value: string };
+        extra = ` — if ${d.source} ${d.operator} "${d.value}"`;
+      } else if (n.type === "code") {
+        extra = ` — code: "${((n.data as { code?: string }).code ?? "").slice(0, 120)}"`;
+      } else if (n.type === "approval") {
+        extra = ` — asks: "${(n.data as { message?: string }).message ?? ""}"`;
+      }
+      return `- [${n.id}] ${n.type} "${label(n)}"${extra}`;
+    });
+  const flows = graph.edges
+    .filter((e) => e.targetHandle !== HANDLES.tools && e.sourceHandle !== HANDLES.tools)
+    .map((e) => {
+      const branch = e.sourceHandle && e.sourceHandle !== HANDLES.out ? ` (${e.sourceHandle})` : "";
+      return `${e.source}${branch} -> ${e.target}`;
+    });
+  return `Agent "${name}" steps:\n${lines.join("\n")}\nFlow: ${flows.join("; ")}`;
+}
+
+export interface UpdateAgentChanges {
+  name?: string;
+  description?: string;
+  system_prompt?: string;
+  workflow?: WorkflowSpec;
+}
+
+/** Edit an existing agent: rename, re-describe, change the agent step's prompt, or replace the whole flow. */
+export async function updateAgentFromSpec(
+  userId: string,
+  ref: string,
+  changes: UpdateAgentChanges,
+): Promise<{ ok: true; id: string; name: string } | { ok: false; error: string }> {
+  const agent = await resolveAgentRef(userId, ref);
+  if (!agent) return { ok: false, error: `No agent matches "${ref}". Ask the user which agent they mean.` };
+
+  const data: { name?: string; description?: string; graph?: ReturnType<typeof graphToJson> } = {};
+  if (changes.name?.trim()) data.name = changes.name.trim().slice(0, 80);
+  if (changes.description !== undefined) data.description = changes.description.trim().slice(0, 300);
+
+  if (changes.workflow) {
+    const built = buildGraphFromSpec({ ...changes.workflow, name: changes.workflow.name || agent.name });
+    if (!built.ok) return built;
+    data.graph = graphToJson(built.graph);
+  } else if (changes.system_prompt) {
+    const graph = parseAgentGraph(agent.graph);
+    if (!graph) return { ok: false, error: "This agent's saved flow is invalid. It needs to be fixed in the builder first." };
+    const agentNode = graph.nodes.find((n) => n.type === "agent");
+    if (!agentNode) return { ok: false, error: "This workflow has no Agent step to change the prompt of." };
+    (agentNode.data as { systemPrompt: string }).systemPrompt = changes.system_prompt.slice(0, 20_000);
+    data.graph = graphToJson(graph);
+  }
+
+  if (Object.keys(data).length === 0) return { ok: false, error: "Nothing to change — say what should be different." };
+  const updated = await prisma.agent.update({
+    where: { id: agent.id },
+    data,
+    select: { id: true, name: true },
+  });
+  return { ok: true, id: updated.id, name: updated.name };
 }

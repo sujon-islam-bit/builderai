@@ -3,8 +3,17 @@ import { z } from "zod";
 import { getAdminSettings } from "@/lib/admin/settings";
 import { DEFAULT_MODEL } from "@/lib/agents/models";
 import { chargeCredit, refundCredit, reserveCredit, type CreditReservation } from "@/lib/billing";
-import { createAgentFromSpec } from "@/lib/build-chat/create";
+import { parseAgentGraph } from "@/lib/agents/schema";
+import {
+  createAgentFromSpec,
+  createWorkflowFromSpec,
+  describeGraph,
+  resolveAgentRef,
+  updateAgentFromSpec,
+  type WorkflowSpec,
+} from "@/lib/build-chat/create";
 import { buildChatSystemPrompt, buildChatTools } from "@/lib/build-chat/prompt";
+import { runAgentOnce } from "@/lib/build-chat/run";
 import { getByokClient } from "@/lib/byok";
 import { prisma } from "@/lib/prisma";
 import { describeRunError } from "@/lib/runtime/anthropic";
@@ -12,7 +21,7 @@ import { getAiClient } from "@/lib/runtime/provider";
 import { getCurrentUser } from "@/lib/session";
 
 const HISTORY_MESSAGES = 30;
-const MAX_TOOL_ROUNDS = 6;
+const MAX_TOOL_ROUNDS = 8;
 
 const bodySchema = z.object({
   chatId: z.string().min(1).nullish(),
@@ -114,13 +123,15 @@ export async function POST(request: Request) {
         // Small models sometimes describe the agent instead of calling the
         // tool. If the user clearly asked to build and no tool was called,
         // nudge once and let the model actually do it.
-        const looksLikeBuild = /(build|create|make|banao|banaw|বানা|তৈরি)/i.test(body.data.message);
+        const looksLikeBuild = /(build|create|make|banao|banaw|বানা|তৈরি|run it|chalao|bodlao|edit kore|update kore)/i.test(
+          body.data.message,
+        );
         let nudged = false;
 
         for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
           const response = await client.beta.messages.create({
             model: DEFAULT_MODEL,
-            max_tokens: 2048,
+            max_tokens: 4096,
             system,
             messages,
             tools: tools as unknown as Anthropic.Beta.BetaTool[],
@@ -144,7 +155,7 @@ export async function POST(request: Request) {
               messages.push({
                 role: "user",
                 content:
-                  "[System note: the user asked you to build an agent, but you have not called create_agent yet. Text alone creates nothing. Call create_agent now to actually create it, then confirm briefly.]",
+                  "[System note: the user asked you to build, change or run something, but you have not called any tool yet. Text alone does nothing. Call the matching tool now (create_agent, create_workflow, update_agent or run_agent) to actually do it, then confirm briefly.]",
               });
               continue;
             }
@@ -184,6 +195,108 @@ export async function POST(request: Request) {
                   tool_use_id: call.id,
                   is_error: true,
                   content: `FAILED — the agent was NOT created. Reason: ${created.error} Tell the user this reason plainly and what they can do about it. Do NOT claim the agent was built.`,
+                });
+              }
+            } else if (call.name === "create_workflow") {
+              const input = call.input as WorkflowSpec;
+              const created = await createWorkflowFromSpec(user.id, {
+                name: input.name ?? "Untitled workflow",
+                description: input.description ?? "",
+                nodes: Array.isArray(input.nodes) ? input.nodes : [],
+                edges: Array.isArray(input.edges) ? input.edges : [],
+              });
+              if (created.ok) {
+                createdAgentId = created.id;
+                send({ type: "created", agentId: created.id, name: created.name });
+                results.push({
+                  type: "tool_result",
+                  tool_use_id: call.id,
+                  content: `Workflow created: "${created.name}" (id ${created.id}). It is now in the user's agent list and opens in the builder.`,
+                });
+              } else {
+                results.push({
+                  type: "tool_result",
+                  tool_use_id: call.id,
+                  is_error: true,
+                  content: `FAILED — the workflow was NOT created. Reason: ${created.error} If this is a spec problem, fix the spec and call create_workflow again. Otherwise tell the user the reason plainly. Do NOT claim it was built.`,
+                });
+              }
+            } else if (call.name === "get_agent") {
+              const input = call.input as { agent: string };
+              const found = await resolveAgentRef(user.id, input.agent ?? "");
+              if (!found) {
+                results.push({
+                  type: "tool_result",
+                  tool_use_id: call.id,
+                  is_error: true,
+                  content: `No agent matches "${input.agent ?? ""}". Use list_my_agents to see the exact names.`,
+                });
+              } else {
+                const graph = parseAgentGraph(found.graph);
+                results.push({
+                  type: "tool_result",
+                  tool_use_id: call.id,
+                  content: graph
+                    ? `${describeGraph(found.name, graph)}\nDescription: ${found.description || "(none)"}`
+                    : `Agent "${found.name}" exists but its saved flow is invalid.`,
+                });
+              }
+            } else if (call.name === "update_agent") {
+              const input = call.input as {
+                agent: string;
+                name?: string;
+                description?: string;
+                system_prompt?: string;
+                workflow?: WorkflowSpec;
+              };
+              const updated = await updateAgentFromSpec(user.id, input.agent ?? "", {
+                name: input.name,
+                description: input.description,
+                system_prompt: input.system_prompt,
+                workflow: input.workflow,
+              });
+              if (updated.ok) {
+                createdAgentId = updated.id;
+                send({ type: "created", agentId: updated.id, name: updated.name });
+                results.push({
+                  type: "tool_result",
+                  tool_use_id: call.id,
+                  content: `Agent updated: "${updated.name}" (id ${updated.id}). The change is saved.`,
+                });
+              } else {
+                results.push({
+                  type: "tool_result",
+                  tool_use_id: call.id,
+                  is_error: true,
+                  content: `FAILED — nothing was changed. Reason: ${updated.error} Tell the user plainly. Do NOT claim the change was made.`,
+                });
+              }
+            } else if (call.name === "run_agent") {
+              const input = call.input as { agent: string; input: string };
+              const ran = await runAgentOnce({
+                userId: user.id,
+                ref: input.agent ?? "",
+                input: input.input ?? "",
+                byokClient,
+              });
+              if (!ran.ok) {
+                results.push({
+                  type: "tool_result",
+                  tool_use_id: call.id,
+                  is_error: true,
+                  content: `FAILED — the run did not happen. Reason: ${ran.error} Tell the user plainly.`,
+                });
+              } else if (ran.result.status === "waiting") {
+                results.push({
+                  type: "tool_result",
+                  tool_use_id: call.id,
+                  content: `The run of "${ran.result.agentName}" PAUSED at a Human Approval step and is now waiting in the user's Inbox. Tell the user it is waiting for their approval in the Inbox — it has NOT finished yet.`,
+                });
+              } else {
+                results.push({
+                  type: "tool_result",
+                  tool_use_id: call.id,
+                  content: `Run finished. Agent: "${ran.result.agentName}". Status: ${ran.result.status}. Credits used by the run: ${ran.result.creditsUsed}. Output:\n${ran.result.output || "(no output)"}${ran.result.error ? `\nError: ${ran.result.error}` : ""}`,
                 });
               }
             } else if (call.name === "list_my_agents") {
