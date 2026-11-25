@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { ChevronLeftIcon, ChevronRightIcon, HistoryIcon } from "lucide-react";
 import { ExecutionsFilters } from "@/components/runs/executions-filters";
+import { HomeTabs } from "@/components/home/home-tabs";
 import { RunStatusBadge, triggerLabel } from "@/components/runs/run-status";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -139,7 +140,9 @@ function ListSkeleton() {
 
 export default function ExecutionsPage({ searchParams }: { searchParams: ExecutionsSearchParams }) {
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6">
+    <>
+      <HomeTabs />
+      <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Executions</h1>
@@ -152,6 +155,7 @@ export default function ExecutionsPage({ searchParams }: { searchParams: Executi
       <Suspense fallback={<ListSkeleton />}>
         <ExecutionsList searchParams={searchParams} />
       </Suspense>
-    </div>
+      </div>
+    </>
   );
 }

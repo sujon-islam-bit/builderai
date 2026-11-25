@@ -1,6 +1,7 @@
 import { ArrowRightIcon, BotIcon, GitForkIcon } from "lucide-react";
 import type { Metadata } from "next";
 import { toolIcon } from "@/components/builder/tool-icons";
+import { HomeTabs } from "@/components/home/home-tabs";
 import { AgentIcon } from "@/components/templates/template-icon";
 import { UseTemplateButton } from "@/components/templates/use-template-button";
 import { Badge } from "@/components/ui/badge";
@@ -12,7 +13,9 @@ export const metadata: Metadata = { title: "Templates" };
 export default async function TemplatesPage() {
   const AGENT_TEMPLATES = await listPublishedTemplates();
   return (
-    <div className="mx-auto grid w-full max-w-6xl gap-8 px-4 py-8">
+    <>
+      <HomeTabs />
+      <div className="mx-auto grid w-full max-w-6xl gap-8 px-4 py-8">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Templates</h1>
         <p className="mt-1 text-sm text-muted-foreground">
@@ -78,6 +81,7 @@ export default async function TemplatesPage() {
           );
         })}
       </div>
-    </div>
+      </div>
+    </>
   );
 }

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { WorkflowBoard } from "@/components/dashboard/workflow-board";
+import { HomeTabs } from "@/components/home/home-tabs";
 import { Skeleton } from "@/components/ui/skeleton";
 import { listAgentsForUser } from "@/lib/agents/data";
 import { prisma } from "@/lib/prisma";
@@ -17,7 +18,7 @@ async function Agents() {
   ]);
   return (
     <WorkflowBoard
-      agents={agents}
+      agents={agents.filter((a) => !a.archived)}
       mode="overview"
       billing={{ plan: row?.plan === "pro" ? "pro" : "free", portal: Boolean(row?.stripeCustomerId) }}
     />
@@ -45,8 +46,11 @@ function AgentsSkeleton() {
 
 export default function DashboardPage() {
   return (
-    <Suspense fallback={<AgentsSkeleton />}>
-      <Agents />
-    </Suspense>
+    <>
+      <HomeTabs />
+      <Suspense fallback={<AgentsSkeleton />}>
+        <Agents />
+      </Suspense>
+    </>
   );
 }

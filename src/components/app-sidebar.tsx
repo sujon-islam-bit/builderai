@@ -3,31 +3,29 @@
 import {
   ChartColumnIcon,
   ChevronDownIcon,
-  ChevronRightIcon,
-  CircleHelpIcon,
-  CloudIcon,
   FolderIcon,
-  HistoryIcon,
+  FolderKanbanIcon,
   InboxIcon,
   HomeIcon,
   LayoutGridIcon,
   CircleIcon,
+  MessageSquarePlusIcon,
   PencilIcon,
   Trash2Icon,
   PanelLeftIcon,
   PlusIcon,
+  ScrollTextIcon,
   SearchIcon,
   SettingsIcon,
-  SparklesIcon,
-  WandSparklesIcon,
+  ShieldIcon,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { deleteConversation, listUserChats, renameConversation } from "@/lib/actions/conversations";
+import { getSidebarInfo, type SidebarInfo } from "@/lib/actions/sidebar";
 import { confirmLeave } from "@/components/builder/unsaved-changes";
-import { LineCue } from "@/components/line-cue";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -44,28 +42,25 @@ import { Input } from "@/components/ui/input";
 import { useMeasuredMinWidth } from "@/lib/use-min-width";
 import { cn } from "@/lib/utils";
 
-const MAIN: { href: string; label: string; icon: LucideIcon }[] = [
-  { href: "/assistant", label: "Assistant", icon: SparklesIcon },
-  { href: "/build", label: "Build with AI", icon: WandSparklesIcon },
+/** Sidebar structure mirrors n8n's: New chat, Overview, Personal, Inbox, Chats,
+ * Projects, Templates, Insights, Instance settings; Logs + user block at the bottom. */
+const NAV_TOP: { href: string; label: string; icon: LucideIcon }[] = [
   { href: "/dashboard", label: "Overview", icon: HomeIcon },
   { href: "/personal", label: "Personal", icon: FolderIcon },
+  { href: "/inbox", label: "Inbox", icon: InboxIcon },
 ];
 
 /** Items without an `href` aren't built yet: they render as disabled "Soon" rows. */
-const FOOT: { href?: string; label: string; icon: LucideIcon; chevron?: boolean }[] = [
-  { label: "Cloud console", icon: CloudIcon },
+const NAV_BOTTOM: { href?: string; label: string; icon: LucideIcon }[] = [
+  { label: "Projects", icon: FolderKanbanIcon },
   { href: "/templates", label: "Templates", icon: LayoutGridIcon },
-  { href: "/executions", label: "Executions", icon: HistoryIcon },
   { href: "/insights", label: "Insights", icon: ChartColumnIcon },
-  { href: "/inbox", label: "Inbox", icon: InboxIcon },
-  { href: "/contact", label: "Help", icon: CircleHelpIcon, chevron: true },
-  { href: "/settings", label: "Settings", icon: SettingsIcon },
+  { href: "/settings", label: "Instance settings", icon: SettingsIcon },
 ];
 
 const EASE = "duration-300 ease-out motion-reduce:transition-none";
 
 function isCurrent(pathname: string, href: string, chatId: string | null) {
-  if (href === "/assistant") return pathname === "/assistant" && !chatId;
   if (href === "/dashboard") return pathname === "/dashboard";
   if (href === "/personal") return pathname === "/personal" || pathname.startsWith("/personal/");
   return pathname === href || pathname.startsWith(`${href}/`);
@@ -103,14 +98,18 @@ export function AppSidebar({ flush = false }: { flush?: boolean }) {
     if (wide === false) setCollapsed(true);
   }, [pathname, wide]);
 
-  // Already on the Assistant with no chat open: a click focuses the message
-  // box (the Assistant screen listens for this event) instead of navigating.
-  function focusAssistant(event: React.MouseEvent) {
-    if (pathname === "/assistant" && !chatId) {
-      event.preventDefault();
-      window.dispatchEvent(new Event("assistant-focus"));
-    }
-  }
+  const [info, setInfo] = useState<SidebarInfo | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    getSidebarInfo()
+      .then((row) => {
+        if (!cancelled) setInfo(row);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [pathname]);
 
   return (
     <>
@@ -161,19 +160,52 @@ export function AppSidebar({ flush = false }: { flush?: boolean }) {
             <PanelLeftIcon className={cn("size-[18px] transition-transform", EASE, "sidebar-closed:rotate-180")} />
           </button>
         </div>
+        <Link
+          href="/build"
+          onNavigate={confirmLeave}
+          className="mt-1 flex h-9 items-center gap-0.5 rounded-md bg-primary px-1 text-sm font-medium text-primary-foreground hover:opacity-90"
+        >
+          <span className="inline-flex size-8 shrink-0 items-center justify-center">
+            <MessageSquarePlusIcon className="size-[18px]" />
+          </span>
+          <span className={cn("flex-1 truncate transition-all", EASE, "sidebar-closed:w-0 sidebar-closed:flex-none sidebar-closed:opacity-0")}>
+            New chat
+          </span>
+        </Link>
         <nav className="mt-2 grid gap-0.5">
-          {MAIN.map((item) => (
-            <Row key={item.href} item={item} pathname={pathname} chatId={chatId} onClick={item.href === "/assistant" ? focusAssistant : undefined} />
+          {NAV_TOP.map((item) => (
+            <Row
+              key={item.href}
+              item={item}
+              pathname={pathname}
+              chatId={chatId}
+              badge={item.href === "/inbox" && info && info.pendingApprovals > 0 ? info.pendingApprovals : undefined}
+            />
           ))}
         </nav>
 
         <ChatHistory />
 
-        <nav className="mt-auto grid gap-1 pb-3">
-          {FOOT.map((item) => (
+        <nav className="mt-auto grid gap-1">
+          {NAV_BOTTOM.map((item) => (
             <Row key={item.label} item={item} pathname={pathname} chatId={chatId} />
           ))}
+          {info && info.role !== "user" && (
+            <Row item={{ href: "/admin", label: "Admin panel", icon: ShieldIcon }} pathname={pathname} chatId={chatId} />
+          )}
+          <Row item={{ href: "/executions", label: "Logs", icon: ScrollTextIcon }} pathname={pathname} chatId={chatId} />
         </nav>
+        <div className="flex items-center gap-2 px-1 pt-2 pb-3 sidebar-closed:hidden">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-semibold text-primary">
+            {(info?.name ?? "A").slice(0, 1).toUpperCase()}
+          </span>
+          <span className="min-w-0">
+            <span className="block truncate text-sm font-medium">{info?.name ?? "Account"}</span>
+            <span className="block truncate text-xs text-muted-foreground">
+              {info ? `${info.creditsLeft} credits left` : "…"}
+            </span>
+          </span>
+        </div>
       </aside>
     </>
   );
@@ -183,12 +215,12 @@ function Row({
   item,
   pathname,
   chatId,
-  onClick,
+  badge,
 }: {
-  item: { href?: string; label: string; icon: LucideIcon; chevron?: boolean };
+  item: { href?: string; label: string; icon: LucideIcon };
   pathname: string;
   chatId: string | null;
-  onClick?: (event: React.MouseEvent) => void;
+  badge?: number;
 }) {
   const Icon = item.icon;
   const current = item.href ? isCurrent(pathname, item.href, chatId) : false;
@@ -201,12 +233,16 @@ function Row({
       <span className={cn("flex-1 truncate transition-all", EASE, "sidebar-closed:w-0 sidebar-closed:flex-none sidebar-closed:opacity-0")}>
         {item.label}
       </span>
+      {badge !== undefined && (
+        <span className="rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-primary-foreground sidebar-closed:hidden">
+          {badge}
+        </span>
+      )}
       {!item.href && (
         <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium tracking-wide text-muted-foreground uppercase sidebar-closed:hidden">
           Soon
         </span>
       )}
-      {item.chevron && <ChevronRightIcon className="size-4 shrink-0 sidebar-closed:hidden" />}
     </>
   );
 
@@ -228,7 +264,6 @@ function Row({
       href={item.href}
       title={item.label}
       aria-current={current ? "page" : undefined}
-      onClick={onClick}
       onNavigate={confirmLeave}
       className={cn(
         "flex h-9 items-center gap-0.5 rounded-md px-1 text-sm hover:bg-sidebar-accent",
@@ -331,7 +366,6 @@ function ChatHistory() {
           )}
         </div>
       )}
-      <LineCue className="mt-2 px-2 py-1.5" />
       <Dialog open={renaming !== null} onOpenChange={(next) => !next && setRenaming(null)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>

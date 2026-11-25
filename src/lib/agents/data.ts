@@ -23,6 +23,10 @@ export interface AgentSummary {
   toolIds: string[];
   hasRouter: boolean;
   conversationCount: number;
+  /** Distinct node kinds in canvas order, for the workflow card icon row. */
+  nodeKinds: string[];
+  favorite: boolean;
+  archived: boolean;
 }
 
 /** All agents owned by a user, newest first, with a few stats for the dashboard cards. */
@@ -49,6 +53,9 @@ export async function listAgentsForUser(userId: string): Promise<AgentSummary[]>
       toolIds,
       hasRouter: nodes.some((n) => n.type === "router"),
       conversationCount: agent._count.conversations,
+      nodeKinds: [...new Set(nodes.map((n) => n.type))],
+      favorite: agent.favorite,
+      archived: agent.archived,
     };
   });
 }

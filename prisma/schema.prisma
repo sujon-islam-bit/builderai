@@ -121,6 +121,10 @@ model Agent {
   templateId    String?
   /// Disabled by the owner in the admin panel: hidden from runs until re-enabled.
   disabled      Boolean        @default(false)
+  /// Starred by the owner from the workflow card menu (n8n-style Favorite).
+  favorite      Boolean        @default(false)
+  /// Archived from the workflow card menu: hidden from the main list.
+  archived      Boolean        @default(false)
   triggers      AgentTrigger[]
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt

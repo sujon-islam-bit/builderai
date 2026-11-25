@@ -106,6 +106,24 @@ export async function deleteAgent(agentId: string): Promise<ActionResult> {
   return { ok: true, data: undefined };
 }
 
+/** Star/unstar a workflow from its card menu (n8n-style Favorite). */
+export async function setAgentFavorite(agentId: string, favorite: boolean): Promise<ActionResult> {
+  const user = await requireUser();
+  const { count } = await prisma.agent.updateMany({ where: { id: agentId, userId: user.id }, data: { favorite } });
+  if (count === 0) return { ok: false, error: "Agent not found" };
+  revalidatePath("/personal");
+  return { ok: true, data: undefined };
+}
+
+/** Archive/unarchive a workflow from its card menu: archived ones leave the main list. */
+export async function setAgentArchived(agentId: string, archived: boolean): Promise<ActionResult> {
+  const user = await requireUser();
+  const { count } = await prisma.agent.updateMany({ where: { id: agentId, userId: user.id }, data: { archived } });
+  if (count === 0) return { ok: false, error: "Agent not found" };
+  revalidatePath("/personal");
+  return { ok: true, data: undefined };
+}
+
 /** Save the canvas. The graph is re-validated on the server before it is stored. */
 export async function saveAgentGraph(agentId: string, graph: unknown): Promise<ActionResult<{ updatedAt: string }>> {
   const user = await requireUser();
