@@ -250,6 +250,44 @@ export function validateGraph(graph: AgentGraph): GraphIssue[] {
       }
       case "stop":
         break;
+      case "gmail": {
+        const sendOp = node.data.operation === "send" || node.data.operation === "reply";
+        if (!sendOp) {
+          if (edgesFrom(graph, node.id, HANDLES.out).length > 1) {
+            issues.push({
+              level: "error",
+              message: `"${node.data.label}" has more than one next step. Use a Router, If or Switch to branch.`,
+              nodeId: node.id,
+            });
+          }
+          break;
+        }
+        // Sending steps park for approval: they branch like an approval.
+        for (const handle of [HANDLES.approved, HANDLES.rejected]) {
+          if (edgesFrom(graph, node.id, handle).length > 1) {
+            issues.push({
+              level: "error",
+              message: `"${node.data.label}" has more than one step on its ${handle} output.`,
+              nodeId: node.id,
+            });
+          }
+        }
+        if (edgesFrom(graph, node.id, HANDLES.approved).length === 0) {
+          issues.push({
+            level: "warning",
+            message: `"${node.data.label}" has nothing on its Approved output — after the email is sent the run will end.`,
+            nodeId: node.id,
+          });
+        }
+        if (!node.data.credentialId) {
+          issues.push({
+            level: "warning",
+            message: `"${node.data.label}" has no Gmail account connected yet. Open the step and connect one.`,
+            nodeId: node.id,
+          });
+        }
+        break;
+      }
       case "approval": {
         for (const handle of [HANDLES.approved, HANDLES.rejected]) {
           if (edgesFrom(graph, node.id, handle).length > 1) {

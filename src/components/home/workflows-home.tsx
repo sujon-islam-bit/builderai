@@ -156,7 +156,7 @@ export function WorkflowsHome({ agents, templateCount }: { agents: AgentSummary[
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={() => router.push("/settings")}>
+              <DropdownMenuItem onSelect={() => router.push("/personal/credentials")}>
                 <KeyRoundIcon className="size-4" /> Create credential
               </DropdownMenuItem>
               <DropdownMenuItem disabled>

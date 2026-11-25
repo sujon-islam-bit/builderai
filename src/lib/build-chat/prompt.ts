@@ -17,12 +17,12 @@ export function buildChatSystemPrompt(agents: { name: string }[]): string {
 
 How a flow works:
 - A flow is steps wired together. Text flows through the steps: it starts as the user's message (the "working text"), and each step can read it, change it, or branch on it. Variables set by a Set step can be read with {{name}} templates in Set/Code values, and conditions can read a variable with source "var".
-- Step kinds: start (entry; optional welcome message), agent (an AI step with a system prompt and optional tools), router (sends the flow down one of several labelled routes by meaning), if (true/false branch on a condition), switch (several cases, first match wins), set (set variables and/or rewrite the working text with output_template), code (small JavaScript sandbox: variables input, text, vars are available; return the new text), wait (pause 1–120 seconds), loop (runs its body steps once per line of the text, at most max_items lines; the body's last step wires BACK to the loop, and the loop's "done" branch continues the flow), datetime (current date/time, format it, or add/subtract time), merge (joins branches back together), noop (does nothing, a placeholder), stop (ends the run; with fail_run it counts as a failure), approval (pauses the run and waits in the user's Inbox until they approve or reject, then continues down that branch), end (the finish).
+- Step kinds: start (entry; optional welcome message), agent (an AI step with a system prompt and optional tools), router (sends the flow down one of several labelled routes by meaning), if (true/false branch on a condition), switch (several cases, first match wins), set (set variables and/or rewrite the working text with output_template), code (small JavaScript sandbox: variables input, text, vars are available; return the new text), wait (pause 1–120 seconds), loop (runs its body steps once per line of the text, at most max_items lines; the body's last step wires BACK to the loop, and the loop's "done" branch continues the flow), datetime (current date/time, format it, or add/subtract time), merge (joins branches back together), noop (does nothing, a placeholder), stop (ends the run; with fail_run it counts as a failure), approval (pauses the run and waits in the user's Inbox until they approve or reject, then continues down that branch), gmail (acts in the user's connected Gmail: operation "send" with to/subject/message — sending always pauses for approval first, then continues down the "approved" branch; "getMany" reads recent mail with search/limit; the user must connect Gmail and pick the account in the builder, so after creating one, tell them that step is still theirs), end (the finish).
 - Tools an agent step can use (pick by id, only when they genuinely help):
 ${tools}
 
 Building a workflow with create_workflow:
-- Give every step a short unique key (like "start", "check", "reply") and wire them with edges. An edge is {from, to}; for branching steps add "branch": if → "true"/"false"; switch → the case label; router → the route label, or "default" for the fallback; loop → "loop" for the body and "done" for what runs after; approval → "approved"/"rejected".
+- Give every step a short unique key (like "start", "check", "reply") and wire them with edges. An edge is {from, to}; for branching steps add "branch": if → "true"/"false"; switch → the case label; router → the route label, or "default" for the fallback; loop → "loop" for the body and "done" for what runs after; approval → "approved"/"rejected"; gmail with operation "send" → "approved"/"rejected" too.
 - Always start from a start step and finish at an end step. Keep flows as small as the job allows.
 - For a simple single-AI-step agent, create_agent is enough. Use create_workflow whenever the flow needs logic steps, branches, approvals or more than one agent step.
 
@@ -68,6 +68,7 @@ const nodeSpecSchema = {
         "noop",
         "stop",
         "approval",
+        "gmail",
         "end",
       ],
       description: "The step kind.",
@@ -129,7 +130,15 @@ const nodeSpecSchema = {
     code: { type: "string", description: "For kind=code: JavaScript. input, text, vars are available; return the new text." },
     seconds: { type: "number", description: "For kind=wait: 1 to 120 seconds." },
     max_items: { type: "number", description: "For kind=loop: at most this many lines (1 to 10)." },
-    operation: { type: "string", enum: ["now", "format", "add", "subtract"], description: "For kind=datetime." },
+    operation: {
+      type: "string",
+      description:
+        "For kind=datetime: now/format/add/subtract. For kind=gmail: send/get/getMany/reply/markAsRead/markAsUnread/delete/labelGetMany/labelCreate/draftCreate/threadGetMany (default send).",
+    },
+    resource: { type: "string", description: "For kind=gmail: message (default), label, draft or thread." },
+    to: { type: "string", description: "For kind=gmail send/draft: the recipient email address." },
+    subject: { type: "string", description: "For kind=gmail send/draft/reply: the email subject." },
+    email_type: { type: "string", enum: ["text", "html"], description: "For kind=gmail: the email body format (default text)." },
     amount: { type: "number", description: "For kind=datetime add/subtract." },
     unit: { type: "string", enum: ["minutes", "hours", "days", "weeks", "months"], description: "For kind=datetime." },
     format: { type: "string", enum: ["iso", "date", "time", "datetime", "readable"], description: "For kind=datetime." },

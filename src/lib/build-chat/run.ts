@@ -100,6 +100,7 @@ export async function runAgentOnce(opts: {
 
   try {
     const run = runAgentGraph({
+      userId: opts.userId,
       graph,
       input: opts.input,
       conversationId: `workflow:${runId}`,

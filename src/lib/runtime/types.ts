@@ -21,6 +21,9 @@ export interface RuntimeContext {
   /** Human approval resume: enter the graph at this node's chosen output
    * instead of at Start (the run state comes from the pause snapshot). */
   resume?: { nodeId: string; handle: string };
+  /** The run owner's user id — integration nodes (Gmail) act through the
+   * owner's connected accounts. */
+  userId?: string;
 }
 
 /** A canvas tool node resolved into something Claude can call. */

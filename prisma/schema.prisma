@@ -44,6 +44,7 @@ model User {
   triggers      AgentTrigger[]
   approvals     ApprovalRequest[]
   builderChats  BuilderChat[]
+  credentials   Credential[]
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
   sessions      Session[]
@@ -377,4 +378,26 @@ model BuilderMessage {
 
   @@index([chatId, createdAt])
   @@map("builder_message")
+}
+
+/// A connected external account (n8n-style credential). The OAuth tokens
+/// live AES-GCM encrypted in `data` (see src/lib/byok.ts encryptSecret)
+/// and are never sent to the client; the UI only sees name/type/email.
+model Credential {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// "gmail" — more integration types land here as they are cloned.
+  type        String
+  name        String
+  /// The connected account's email address, when known (display only).
+  email       String?
+  description String?  @db.Text
+  /// Encrypted JSON: { accessToken, refreshToken, expiresAt, scope }.
+  data        String   @db.Text
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([userId, type])
+  @@map("credential")
 }

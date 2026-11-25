@@ -145,6 +145,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
       try {
         const run = runAgentGraph({
+    userId: user.id,
           graph,
           input,
           conversationId: memoryScope,

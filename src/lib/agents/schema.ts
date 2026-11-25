@@ -220,6 +220,52 @@ export const approvalNodeDataSchema = z.object({
   message: z.string().max(1000).default(""),
 });
 
+/* — Gmail (integrations clone, 2026-11-25; structure from the live n8n
+   study, hidden_files/n8n-gmail-study-2026-11-25.md) —
+   One node kind for the whole Gmail app: Resource + Operation, exactly
+   like n8n's node. Sending operations park the run for approval first
+   (Sujon's approval-before-send rule). */
+
+export const GMAIL_OPERATIONS = [
+  "send",
+  "get",
+  "getMany",
+  "reply",
+  "markAsRead",
+  "markAsUnread",
+  "delete",
+  "labelGetMany",
+  "labelCreate",
+  "draftCreate",
+  "threadGetMany",
+] as const;
+
+export const gmailNodeDataSchema = z.object({
+  ...noteFields,
+  label,
+  /** The connected Gmail credential (Credential row id); "" = not chosen */
+  credentialId: z.string().max(100).default(""),
+  resource: z.enum(["message", "label", "draft", "thread"]).default("message"),
+  operation: z.enum(GMAIL_OPERATIONS).default("send"),
+  /** Message fields ({{templates}} resolve against the run's data) */
+  to: z.string().max(2000).default(""),
+  subject: z.string().max(2000).default(""),
+  emailType: z.enum(["text", "html"]).default("text"),
+  message: z.string().max(50_000).default(""),
+  /** Send options (n8n's "Add option" list, the useful subset) */
+  cc: z.string().max(2000).default(""),
+  bcc: z.string().max(2000).default(""),
+  senderName: z.string().max(200).default(""),
+  /** For Get / Reply / Mark / Delete: the Gmail message id (or {{template}}) */
+  messageId: z.string().max(500).default(""),
+  /** Label name for Label → Create */
+  labelName: z.string().max(200).default(""),
+  /** Get Many: how many messages to fetch (1–50) */
+  limit: z.number().int().min(1).max(50).default(10),
+  /** Get Many filter: Gmail search query, e.g. "from:boss@co.com is:unread" */
+  search: z.string().max(500).default(""),
+});
+
 const nodeBase = { id: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/, "Invalid node id"), position };
 
 export const graphNodeSchema = z.discriminatedUnion("type", [
@@ -239,6 +285,7 @@ export const graphNodeSchema = z.discriminatedUnion("type", [
   z.object({ ...nodeBase, type: z.literal("noop"), data: noopNodeDataSchema }),
   z.object({ ...nodeBase, type: z.literal("stop"), data: stopNodeDataSchema }),
   z.object({ ...nodeBase, type: z.literal("approval"), data: approvalNodeDataSchema }),
+  z.object({ ...nodeBase, type: z.literal("gmail"), data: gmailNodeDataSchema }),
 ]);
 
 export const graphEdgeSchema = z.object({
@@ -280,6 +327,7 @@ export type MergeNodeData = z.infer<typeof mergeNodeDataSchema>;
 export type NoopNodeData = z.infer<typeof noopNodeDataSchema>;
 export type StopNodeData = z.infer<typeof stopNodeDataSchema>;
 export type ApprovalNodeData = z.infer<typeof approvalNodeDataSchema>;
+export type GmailNodeData = z.infer<typeof gmailNodeDataSchema>;
 export type GraphNode = z.infer<typeof graphNodeSchema>;
 export type GraphEdge = z.infer<typeof graphEdgeSchema>;
 export type GraphSettings = z.infer<typeof graphSettingsSchema>;
@@ -303,6 +351,7 @@ export type NodeDataByKind = {
   noop: NoopNodeData;
   stop: StopNodeData;
   approval: ApprovalNodeData;
+  gmail: GmailNodeData;
 };
 
 /**

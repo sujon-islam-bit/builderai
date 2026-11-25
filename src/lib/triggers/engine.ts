@@ -187,6 +187,7 @@ export async function executeTrigger(trigger: AgentTrigger): Promise<"success" |
   let creditSettled = false;
   try {
     const run = runAgentGraph({
+    userId: trigger.userId,
       graph,
       input: trigger.input,
       conversationId: conversation.id,

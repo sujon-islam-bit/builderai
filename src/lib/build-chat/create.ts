@@ -6,6 +6,7 @@ import {
   defaultAgentData,
   defaultApprovalData,
   defaultCodeData,
+  defaultGmailData,
   defaultDatetimeData,
   defaultIfData,
   defaultLoopData,
@@ -16,7 +17,7 @@ import {
   defaultWaitData,
   edge,
 } from "@/lib/agents/defaults";
-import { HANDLES, parseAgentGraph, type AgentGraph, type GraphNode } from "@/lib/agents/schema";
+import { GMAIL_OPERATIONS, HANDLES, parseAgentGraph, type AgentGraph, type GraphNode } from "@/lib/agents/schema";
 import { validateGraph } from "@/lib/agents/validate";
 import { agentLimitError } from "@/lib/billing";
 import { prisma } from "@/lib/prisma";
@@ -110,6 +111,11 @@ export interface WorkflowNodeSpec {
   fail_run?: boolean;
   instructions?: string;
   routes?: { label: string; description?: string }[];
+  /** Gmail node fields */
+  resource?: string;
+  to?: string;
+  subject?: string;
+  email_type?: string;
 }
 
 export interface WorkflowEdgeSpec {
@@ -157,6 +163,7 @@ const NODE_KINDS = [
   "noop",
   "stop",
   "approval",
+  "gmail",
   "end",
 ] as const;
 
@@ -388,6 +395,22 @@ export function buildGraphFromSpec(
           }),
         });
         break;
+      case "gmail":
+        nodes.push({
+          id: n.key,
+          type: "gmail",
+          position: pos,
+          data: defaultGmailData({
+            label: (n.label || "Gmail").slice(0, 60),
+            resource: pick(n.resource, ["message", "label", "draft", "thread"] as const, "message"),
+            operation: pick(n.operation, GMAIL_OPERATIONS, "send"),
+            to: (n.to ?? "").slice(0, 500),
+            subject: (n.subject ?? "").slice(0, 500),
+            message: (n.message ?? "").slice(0, 5_000),
+            emailType: n.email_type === "html" ? "html" : "text",
+          }),
+        });
+        break;
       case "end":
         nodes.push({ id: n.key, type: "end", position: pos, data: { label: (n.label || "End").slice(0, 60) } });
         break;
@@ -403,10 +426,18 @@ export function buildGraphFromSpec(
     let handle: string = HANDLES.out;
     if (fromKind === "if") {
       handle = e.branch === "false" ? HANDLES.falseBranch : HANDLES.trueBranch;
-    } else if (fromKind === "approval") {
-      const count = branchUse.get(e.from) ?? 0;
-      branchUse.set(e.from, count + 1);
-      handle = e.branch === "rejected" ? HANDLES.rejected : e.branch === "approved" ? HANDLES.approved : count === 0 ? HANDLES.approved : HANDLES.rejected;
+    } else if (fromKind === "approval" || fromKind === "gmail") {
+      // Gmail's default operation (Send) branches like an approval; other
+      // Gmail operations use the plain out handle.
+      const fromSpec = nodesSpec.find((n) => n.key === e.from);
+      const gmailPlain = fromKind === "gmail" && !!fromSpec?.operation && !["send", "reply"].includes(fromSpec.operation);
+      if (gmailPlain) {
+        handle = HANDLES.out;
+      } else {
+        const count = branchUse.get(e.from) ?? 0;
+        branchUse.set(e.from, count + 1);
+        handle = e.branch === "rejected" ? HANDLES.rejected : e.branch === "approved" ? HANDLES.approved : count === 0 ? HANDLES.approved : HANDLES.rejected;
+      }
     } else if (fromKind === "loop") {
       const count = branchUse.get(e.from) ?? 0;
       branchUse.set(e.from, count + 1);

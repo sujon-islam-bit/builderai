@@ -153,6 +153,7 @@ export async function resumeApproval(
   let result: RunResult;
   try {
     const run = runAgentGraph({
+    userId: userId,
       graph,
       input: snapshot.input,
       conversationId: row.conversationId ?? `workflow:${row.runId}`,

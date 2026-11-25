@@ -10,6 +10,7 @@ import {
   CodeXmlIcon,
   DatabaseIcon,
   GitForkIcon,
+  MailIcon,
   MergeIcon,
   OctagonXIcon,
   PlayIcon,
@@ -29,6 +30,7 @@ import { cn } from "@/lib/utils";
 import type {
   AgentFlowNode,
   ApprovalFlowNode,
+  GmailFlowNode,
   CodeFlowNode,
   DatetimeFlowNode,
   EndFlowNode,
@@ -235,6 +237,41 @@ export const LoopNode = memo(function LoopNode({ id, data, selected }: NodeProps
   );
 });
 
+const GMAIL_OP_LABELS: Record<string, string> = {
+  send: "Send",
+  get: "Get",
+  getMany: "Get many",
+  reply: "Reply",
+  markAsRead: "Mark as read",
+  markAsUnread: "Mark as unread",
+  delete: "Delete",
+  labelGetMany: "Labels",
+  labelCreate: "Create label",
+  draftCreate: "Create draft",
+  threadGetMany: "Threads",
+};
+
+export const GmailNode = memo(function GmailNode({ id, data, selected }: NodeProps<GmailFlowNode>) {
+  const sendOp = data.operation === "send" || data.operation === "reply";
+  const subtitle = `${GMAIL_OP_LABELS[data.operation] ?? data.operation} · ${data.resource}`;
+  return (
+    <BaseNode id={id} kind="gmail" icon={MailIcon} title={data.label} subtitle={subtitle} selected={selected} variant="icon">
+      <Handle type="target" position={Position.Left} id={HANDLES.in} />
+      {sendOp ? (
+        <StackedHandles
+          rows={[
+            { id: HANDLES.approved, label: "Approved" },
+            { id: HANDLES.rejected, label: "Rejected" },
+          ]}
+          handleClassName="border-red-500/70!"
+        />
+      ) : (
+        <Handle type="source" position={Position.Right} id={HANDLES.out} />
+      )}
+    </BaseNode>
+  );
+});
+
 export const ApprovalNode = memo(function ApprovalNode({ id, data, selected }: NodeProps<ApprovalFlowNode>) {
   return (
     <BaseNode id={id} kind="approval" icon={UserCheckIcon} title={data.label} subtitle="Waits in Inbox" selected={selected} variant="icon">
@@ -391,4 +428,5 @@ export const nodeTypes = {
   noop: NoopNode,
   stop: StopNode,
   approval: ApprovalNode,
+  gmail: GmailNode,
 };

@@ -26,6 +26,8 @@ export interface RunOptions {
   /** Injectable for tests */
   memory?: MemoryStore;
   anthropic?: Anthropic;
+  /** The run owner's user id (integration nodes act as this user). */
+  userId?: string;
   /** Admin panel tool gates (see RuntimeContext). */
   toolFilter?: (toolId: string) => boolean;
   /** Admin panel cap on tool calls per run. */
@@ -103,6 +105,7 @@ export async function* runAgentGraph(options: RunOptions): AsyncGenerator<RunEve
       ),
       toolFilter: options.toolFilter,
       maxToolCallsPerRun: options.maxToolCallsPerRun,
+      userId: options.userId,
       resume: options.resume ? { nodeId: options.resume.nodeId, handle: options.resume.handle } : undefined,
     };
 

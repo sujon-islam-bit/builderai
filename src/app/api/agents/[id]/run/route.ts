@@ -212,6 +212,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           send({ type: "run_start", conversationId });
 
           const run = runAgentGraph({
+    userId: user.id,
             graph,
             input: body.data.message,
             conversationId,

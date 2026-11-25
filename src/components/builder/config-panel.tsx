@@ -6,6 +6,7 @@ import type { GraphSettings } from "@/lib/agents/schema";
 import { HANDLES } from "@/lib/agents/schema";
 import type { GraphIssue } from "@/lib/agents/validate";
 import { AgentConfig } from "./config/agent-config";
+import { GmailConfig } from "./config/gmail-config";
 import { GraphSettingsPanel } from "./config/graph-settings";
 import {
   CodeConfig,
@@ -136,6 +137,9 @@ export function ConfigPanel(props: ConfigPanelProps) {
       break;
     case "approval":
       body = <ApprovalConfig data={selected.data} onChange={update} />;
+      break;
+    case "gmail":
+      body = <GmailConfig data={selected.data} onChange={update} />;
       break;
   }
 

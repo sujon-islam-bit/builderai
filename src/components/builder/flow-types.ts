@@ -7,6 +7,7 @@ import {
   type CodeNodeData,
   type DatetimeNodeData,
   type EndNodeData,
+  type GmailNodeData,
   type GraphSettings,
   type IfNodeData,
   type LoopNodeData,
@@ -39,6 +40,7 @@ export type MergeFlowNode = Node<MergeNodeData, "merge">;
 export type NoopFlowNode = Node<NoopNodeData, "noop">;
 export type StopFlowNode = Node<StopNodeData, "stop">;
 export type ApprovalFlowNode = Node<ApprovalNodeData, "approval">;
+export type GmailFlowNode = Node<GmailNodeData, "gmail">;
 export type FlowNode =
   | StartFlowNode
   | AgentFlowNode
@@ -55,7 +57,8 @@ export type FlowNode =
   | MergeFlowNode
   | NoopFlowNode
   | StopFlowNode
-  | ApprovalFlowNode;
+  | ApprovalFlowNode
+  | GmailFlowNode;
 export type FlowEdge = Edge;
 /** Drag-and-drop payload from the palette. */
 export const DND_MIME = "application/x-builderai-node";
@@ -130,6 +133,7 @@ const NODE_SIZE: Record<NodeKind, { width: number; height: number }> = {
   noop: { width: 176, height: 64 },
   stop: { width: 192, height: 80 },
   approval: { width: 224, height: 130 },
+  gmail: { width: 224, height: 130 },
 };
 
 /**

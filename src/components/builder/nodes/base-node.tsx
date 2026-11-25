@@ -24,6 +24,7 @@ export const NODE_ACCENTS: Record<NodeKind, { tile: string; ring: string; label:
   noop: { tile: "bg-muted text-muted-foreground", ring: "border-muted-foreground/40", label: "No operation", plain: "text-muted-foreground" },
   stop: { tile: "bg-red-500/12 text-red-600 dark:text-red-400", ring: "border-red-500/40", label: "Stop", plain: "text-red-600 dark:text-red-400" },
   approval: { tile: "bg-amber-500/15 text-amber-700 dark:text-amber-400", ring: "border-amber-500/40", label: "Approval", plain: "text-amber-700 dark:text-amber-400" },
+  gmail: { tile: "bg-red-500/12 text-red-600 dark:text-red-400", ring: "border-red-500/40", label: "Gmail", plain: "text-red-600 dark:text-red-400" },
 };
 
 interface BaseNodeProps {

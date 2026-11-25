@@ -9,6 +9,7 @@ import {
   CircleDashedIcon,
   CodeXmlIcon,
   GitForkIcon,
+  MailIcon,
   MergeIcon,
   OctagonXIcon,
   PlayIcon,
@@ -63,13 +64,22 @@ const CATEGORIES: Category[] = [
     title: "Action in an app",
     description: "Do something in an app or service",
     icon: WrenchIcon,
-    entries: TOOL_CATALOG.map((tool) => ({
-      item: { kind: "tool" as NodeKind, toolId: tool.id },
-      label: tool.label,
-      description: tool.summary,
-      icon: toolIcon(tool.id),
-      accentKind: "tool" as NodeKind,
-    })),
+    entries: [
+      {
+        item: { kind: "gmail" as NodeKind },
+        label: "Gmail",
+        description: "Send and read email in Gmail",
+        icon: MailIcon,
+        accentKind: "gmail" as NodeKind,
+      },
+      ...TOOL_CATALOG.map((tool) => ({
+        item: { kind: "tool" as NodeKind, toolId: tool.id },
+        label: tool.label,
+        description: tool.summary,
+        icon: toolIcon(tool.id),
+        accentKind: "tool" as NodeKind,
+      })),
+    ],
   },
   {
     title: "Data transformation",

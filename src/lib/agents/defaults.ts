@@ -7,6 +7,7 @@ import type {
   CodeNodeData,
   DatetimeNodeData,
   EndNodeData,
+  GmailNodeData,
   GraphEdge,
   GraphNode,
   IfNodeData,
@@ -133,6 +134,27 @@ export function defaultApprovalData(overrides: Partial<ApprovalNodeData> = {}): 
   return { label: "Human approval", message: "Approve this step?", ...overrides };
 }
 
+export function defaultGmailData(overrides: Partial<GmailNodeData> = {}): GmailNodeData {
+  return {
+    label: "Gmail",
+    credentialId: "",
+    resource: "message",
+    operation: "send",
+    to: "",
+    subject: "",
+    emailType: "text",
+    message: "",
+    cc: "",
+    bcc: "",
+    senderName: "",
+    messageId: "",
+    labelName: "",
+    limit: 10,
+    search: "",
+    ...overrides,
+  };
+}
+
 /** Build a node of any kind with sensible defaults (used by the palette drop handler). */
 export function createNode(
   kind: NodeKind,
@@ -173,6 +195,8 @@ export function createNode(
       return { id, type: "stop", position, data: defaultStopData() };
     case "approval":
       return { id, type: "approval", position, data: defaultApprovalData() };
+    case "gmail":
+      return { id, type: "gmail", position, data: defaultGmailData() };
   }
 }
 

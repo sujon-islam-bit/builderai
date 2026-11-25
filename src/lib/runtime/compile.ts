@@ -18,6 +18,7 @@ import {
   createSwitchNode,
   createWaitNode,
 } from "./nodes/logic-nodes";
+import { createGmailNode } from "./nodes/gmail-node";
 import { createEndNode, createRouterNode } from "./nodes/router-node";
 import { createToolsNode } from "./nodes/tools-node";
 import { RunState, type RunStateType } from "./state";
@@ -67,6 +68,8 @@ export function compileAgentGraph(graph: AgentGraph, ctx: RuntimeContext) {
         return `stop__${id}`;
       case "approval":
         return `approval__${id}`;
+      case "gmail":
+        return `gmail__${id}`;
       default:
         return END; // tools and start are never flow targets (validation enforces this)
     }
@@ -85,11 +88,15 @@ export function compileAgentGraph(graph: AgentGraph, ctx: RuntimeContext) {
   // topology: LangGraph rejects unreachable nodes. An approval step ends a
   // segment, so the steps behind it are compiled at decision time instead —
   // a resumed run enters at the approval's chosen output and skips the rest.
+  // A Gmail send step resumes INTO itself: the decision re-enters the node,
+  // which then performs the send and continues down its Approved output.
+  const resumeGmailApproved =
+    ctx.resume && nodeById(graph, ctx.resume.nodeId)?.type === "gmail" && ctx.resume.handle === HANDLES.approved;
   const entryEdge = ctx.resume
     ? edgesFrom(graph, ctx.resume.nodeId, ctx.resume.handle)[0]
     : edgesFrom(graph, start.id, HANDLES.out)[0];
   const reachable = new Set<string>();
-  const queue = entryEdge ? [entryEdge.target] : [];
+  const queue = resumeGmailApproved ? [ctx.resume!.nodeId] : entryEdge ? [entryEdge.target] : [];
   while (queue.length) {
     const id = queue.shift()!;
     if (reachable.has(id)) continue;
@@ -97,7 +104,12 @@ export function compileAgentGraph(graph: AgentGraph, ctx: RuntimeContext) {
     const node = nodeById(graph, id);
     if (!node) continue;
     // A segment ends at these, so nothing behind them is compiled now.
-    if (node.type === "approval" || node.type === "stop" || node.type === "end") continue;
+    // A Gmail send step also ends a segment (it parks for approval) —
+    // unless this compile IS its approved resume, which continues down
+    // the Approved output.
+    const isGmailSend = node.type === "gmail" && (node.data.operation === "send" || node.data.operation === "reply");
+    const isResumedGmail = isGmailSend && ctx.resume?.nodeId === node.id && ctx.resume.handle === HANDLES.approved;
+    if (node.type === "approval" || node.type === "stop" || node.type === "end" || (isGmailSend && !isResumedGmail)) continue;
     const handles =
       node.type === "if"
         ? [HANDLES.trueBranch, HANDLES.falseBranch]
@@ -107,7 +119,9 @@ export function compileAgentGraph(graph: AgentGraph, ctx: RuntimeContext) {
             ? [HANDLES.loopBody, HANDLES.loopDone]
             : node.type === "router"
               ? [...node.data.routes.map((r) => r.id), HANDLES.defaultRoute]
-              : [HANDLES.out];
+              : isResumedGmail
+                ? [HANDLES.approved]
+                : [HANDLES.out];
     for (const h of handles) {
       for (const e of edgesFrom(graph, id, h)) {
         if (!reachable.has(e.target)) queue.push(e.target);
@@ -229,10 +243,34 @@ export function compileAgentGraph(graph: AgentGraph, ctx: RuntimeContext) {
       builder.addNode(`approval__${node.id}`, createApprovalNode({ nodeId: node.id, data: node.data }));
       builder.addEdge(`approval__${node.id}`, END);
     }
+
+    if (node.type === "gmail") {
+      const key = `gmail__${node.id}`;
+      builder.addNode(key, createGmailNode({ nodeId: node.id, data: node.data, ctx }));
+      const sendOp = node.data.operation === "send" || node.data.operation === "reply";
+      if (sendOp) {
+        // First segment: the node parks for approval, so the segment ends
+        // here. On the approved resume the same node runs again (this
+        // time it sends) and continues down its Approved output.
+        const resumed = ctx.resume?.nodeId === node.id && ctx.resume.handle === HANDLES.approved;
+        builder.addEdge(key, resumed ? targetOf(node.id, HANDLES.approved) : END);
+      } else {
+        builder.addEdge(key, targetOf(node.id, HANDLES.out));
+      }
+    }
   }
 
   // A resumed run enters at the approval step's chosen output; the steps
-  // before it already ran in the first segment and are skipped.
-  builder.addEdge(START, ctx.resume ? targetOf(ctx.resume.nodeId, ctx.resume.handle) : targetOf(start.id, HANDLES.out));
+  // before it already ran in the first segment and are skipped. Exception:
+  // an approved Gmail send re-enters the Gmail node itself (it does the
+  // sending on this pass).
+  builder.addEdge(
+    START,
+    resumeGmailApproved
+      ? keyFor(ctx.resume!.nodeId)
+      : ctx.resume
+        ? targetOf(ctx.resume.nodeId, ctx.resume.handle)
+        : targetOf(start.id, HANDLES.out),
+  );
   return builder.compile();
 }
