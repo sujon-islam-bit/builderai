@@ -370,6 +370,7 @@ export function validateGraph(graph: AgentGraph): GraphIssue[] {
       case "compression":
       case "editimage":
       case "datatable":
+      case "googlesheets":
       case "set":
       case "code":
       case "wait":

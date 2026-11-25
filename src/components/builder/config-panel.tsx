@@ -28,6 +28,7 @@ import { DatatableConfig } from "./config/datatable-config";
 import { EvaluationConfig } from "./config/evaluation-config";
 import { EvaluationtriggerConfig } from "./config/evaluationtrigger-config";
 import { GmailConfig } from "./config/gmail-config";
+import { GoogleSheetsConfig } from "./config/googlesheets-config";
 import { WebhookConfig } from "./config/webhook-config";
 import { GraphSettingsPanel } from "./config/graph-settings";
 import {
@@ -163,6 +164,9 @@ export function ConfigPanel(props: ConfigPanelProps) {
       break;
     case "gmail":
       body = <GmailConfig data={selected.data} onChange={update} />;
+      break;
+    case "googlesheets":
+      body = <GoogleSheetsConfig data={selected.data} onChange={update} />;
       break;
     case "webhook":
       body = <WebhookConfig agentId={props.agentId} nodeId={selected.id} data={selected.data} onChange={update} />;

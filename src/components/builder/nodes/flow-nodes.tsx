@@ -76,6 +76,7 @@ import type {
   XmlFlowNode,
   FormFlowNode,
   GmailFlowNode,
+  GoogleSheetsFlowNode,
   CodeFlowNode,
   DatetimeFlowNode,
   EndFlowNode,
@@ -605,6 +606,20 @@ export const DatatableNode = memo(function DatatableNode({ id, data, selected }:
   );
 });
 
+const GOOGLESHEETS_OP_LABELS: Record<string, string> = {
+  readRows: "Read rows",
+  appendRow: "Append row",
+};
+
+export const GoogleSheetsNode = memo(function GoogleSheetsNode({ id, data, selected }: NodeProps<GoogleSheetsFlowNode>) {
+  return (
+    <BaseNode id={id} kind="googlesheets" icon={TableIcon} title={data.label} subtitle={GOOGLESHEETS_OP_LABELS[data.operation] ?? "Read rows"} selected={selected} variant="icon">
+      <Handle type="target" position={Position.Left} id={HANDLES.in} />
+      <Handle type="source" position={Position.Right} id={HANDLES.out} />
+    </BaseNode>
+  );
+});
+
 export const EvaluationtriggerNode = memo(function EvaluationtriggerNode({ id, data, selected }: NodeProps<EvaluationtriggerFlowNode>) {
   return (
     <BaseNode id={id} kind="evaluationtrigger" icon={FlaskConicalIcon} title={data.label} subtitle="When fetching a dataset row" selected={selected} variant="icon">
@@ -836,6 +851,7 @@ export const nodeTypes = {
   stop: StopNode,
   approval: ApprovalNode,
   gmail: GmailNode,
+  googlesheets: GoogleSheetsNode,
   webhook: WebhookNode,
   form: FormNode,
   classifier: ClassifierNode,

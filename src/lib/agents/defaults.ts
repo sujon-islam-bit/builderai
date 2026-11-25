@@ -9,6 +9,7 @@ import type {
   EndNodeData,
   FormNodeData,
   GmailNodeData,
+  GoogleSheetsNodeData,
   GraphEdge,
   GraphNode,
   IfNodeData,
@@ -174,6 +175,17 @@ export function defaultGmailData(overrides: Partial<GmailNodeData> = {}): GmailN
     labelName: "",
     limit: 10,
     search: "",
+    ...overrides,
+  };
+}
+
+export function defaultGoogleSheetsData(overrides: Partial<GoogleSheetsNodeData> = {}): GoogleSheetsNodeData {
+  return {
+    label: "Google Sheets",
+    operation: "readRows",
+    spreadsheetId: "",
+    range: "A1:Z100",
+    values: "",
     ...overrides,
   };
 }
@@ -473,6 +485,8 @@ export function createNode(
       return { id, type: "approval", position, data: defaultApprovalData() };
     case "gmail":
       return { id, type: "gmail", position, data: defaultGmailData() };
+    case "googlesheets":
+      return { id, type: "googlesheets", position, data: defaultGoogleSheetsData() };
     case "webhook":
       return { id, type: "webhook", position, data: defaultWebhookData() };
     case "form":

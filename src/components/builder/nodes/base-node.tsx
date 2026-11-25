@@ -25,6 +25,7 @@ export const NODE_ACCENTS: Record<NodeKind, { tile: string; ring: string; label:
   stop: { tile: "bg-red-500/12 text-red-600 dark:text-red-400", ring: "border-red-500/40", label: "Stop", plain: "text-red-600 dark:text-red-400" },
   approval: { tile: "bg-amber-500/15 text-amber-700 dark:text-amber-400", ring: "border-amber-500/40", label: "Approval", plain: "text-amber-700 dark:text-amber-400" },
   gmail: { tile: "bg-red-500/12 text-red-600 dark:text-red-400", ring: "border-red-500/40", label: "Gmail", plain: "text-red-600 dark:text-red-400" },
+  googlesheets: { tile: "bg-green-600/12 text-green-700 dark:text-green-400", ring: "border-green-600/40", label: "Google Sheets", plain: "text-green-700 dark:text-green-400" },
   webhook: { tile: "bg-fuchsia-500/12 text-fuchsia-600 dark:text-fuchsia-400", ring: "border-fuchsia-500/40", label: "Webhook", plain: "text-fuchsia-600 dark:text-fuchsia-400" },
   form: { tile: "bg-blue-500/12 text-blue-600 dark:text-blue-400", ring: "border-blue-500/40", label: "Form", plain: "text-blue-600 dark:text-blue-400" },
   classifier: { tile: "bg-purple-500/12 text-purple-600 dark:text-purple-400", ring: "border-purple-500/40", label: "Text Classifier", plain: "text-purple-600 dark:text-purple-400" },

@@ -16,9 +16,13 @@ export async function GET(request: Request) {
     );
   }
   const state = randomBytes(24).toString("hex");
-  const response = Response.redirect(googleAuthUrl(state), 302);
   const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
-  response.headers.append(
+  // NOTE: Response.redirect() returns a response whose headers are
+  // immutable — appending Set-Cookie to it throws "TypeError: immutable".
+  // Build the redirect by hand on a fresh, mutable Headers instead.
+  const headers = new Headers();
+  headers.set("Location", googleAuthUrl(state));
+  headers.append(
     "Set-Cookie",
     `google_oauth_state=${state}; Path=/; HttpOnly; SameSite=Lax; Max-Age=600${secure}`,
   );
@@ -26,10 +30,10 @@ export async function GET(request: Request) {
   // it so the callback files the new credential into that project.
   const project = new URL(request.url).searchParams.get("project");
   if (project) {
-    response.headers.append(
+    headers.append(
       "Set-Cookie",
       `google_oauth_project=${encodeURIComponent(project)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=600${secure}`,
     );
   }
-  return response;
+  return new Response(null, { status: 302, headers });
 }

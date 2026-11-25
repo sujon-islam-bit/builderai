@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, KeyRound, Mail, MoreHorizontal, Plus, Search } from "lucide-react";
+import { Calendar, ChevronDown, FileText, Folder, KeyRound, LayoutGrid, Mail, MoreHorizontal, Plus, Search, Table } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
@@ -35,7 +35,15 @@ import { cn } from "@/lib/utils";
  * Gmail account dialog with Connection / Sharing / Details).
  */
 
-const UPCOMING_TYPES = ["Google Sheets", "Google Drive", "Google Calendar", "Telegram", "Slack", "Notion", "Discord", "WhatsApp"];
+const UPCOMING_TYPES = ["Telegram", "Slack", "Notion", "Discord", "WhatsApp"];
+
+/** The Google family apps served by the one connect-service Google connection. */
+const GOOGLE_APP_CARDS = [
+  { name: "Google Sheets", line: "Read rows from a spreadsheet and add new rows to it.", icon: Table },
+  { name: "Google Drive", line: "List, read and upload files in the connected Drive.", icon: Folder },
+  { name: "Google Calendar", line: "See calendar events and create new ones.", icon: Calendar },
+  { name: "Google Docs", line: "Read and write documents in the connected account.", icon: FileText },
+];
 
 export function CredentialsScreen({
   credentials,
@@ -49,6 +57,9 @@ export function CredentialsScreen({
   heading = "Personal",
   createWorkflowHref = "/personal",
   buildHref = "/build",
+  connectConfigured = false,
+  connectUrl = null,
+  googleConnected = false,
 }: {
   credentials: CredentialSummary[];
   googleReady: boolean;
@@ -56,6 +67,12 @@ export function CredentialsScreen({
   userEmail: string;
   flag: string | null;
   openCreate?: boolean;
+  /** Connect service switched on (CONNECT_SERVICE_URL + key present). */
+  connectConfigured?: boolean;
+  /** The signed-in user's Google connect link, when configured. */
+  connectUrl?: string | null;
+  /** A connect:google credential exists for this user. */
+  googleConnected?: boolean;
   /** When set, new connections are filed into this project. */
   projectId?: string | null;
   /** Inside a project page: the page provides the heading + tabs. */
@@ -69,6 +86,7 @@ export function CredentialsScreen({
 
   useEffect(() => {
     if (flag === "connected") toast.success("Gmail connected — you can use it in workflow steps now.");
+    if (flag === "gconnected") toast.success("Google account connected — Sheets, Drive, Calendar and Docs can use it now.");
     if (flag === "error") toast.error("The Google connection did not finish. Please try again.");
     if (flag) router.replace(window.location.pathname);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -148,6 +166,43 @@ export function CredentialsScreen({
         </ul>
       )}
 
+      <div className="mt-8">
+        <h2 className="text-sm font-semibold">Google apps</h2>
+        <p className="mt-0.5 text-sm text-muted-foreground">One Google connection covers all four apps — connect once, use it everywhere.</p>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          {GOOGLE_APP_CARDS.map((app) => (
+            <div key={app.name} className="flex items-center gap-3 rounded-xl border p-3.5">
+              <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-green-600/10 text-green-700 dark:text-green-400">
+                <app.icon className="size-5" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="font-medium">{app.name}</p>
+                <p className="text-xs text-muted-foreground">{app.line}</p>
+              </div>
+              {googleConnected ? (
+                <span className="shrink-0 rounded-full bg-green-600/10 px-2.5 py-1 text-[11px] font-medium text-green-700 dark:text-green-400">
+                  Connected
+                </span>
+              ) : connectConfigured && connectUrl ? (
+                <a
+                  href={connectUrl}
+                  className="shrink-0 rounded-md bg-brand px-3 py-1.5 text-xs font-medium text-white shadow-sm hover:bg-brand/90"
+                >
+                  Connect
+                </a>
+              ) : (
+                <span className="shrink-0 rounded-full bg-muted px-2.5 py-1 text-[11px] text-muted-foreground">Not available yet</span>
+              )}
+            </div>
+          ))}
+        </div>
+        {!googleConnected && !connectConfigured ? (
+          <p className="mt-2 text-xs text-muted-foreground">
+            Google app connections are not switched on for this workspace yet — the owner first needs to start the connect service.
+          </p>
+        ) : null}
+      </div>
+
       <CreateCredentialDialog open={createOpen} onOpenChange={setCreateOpen} googleReady={googleReady} userName={userName} userEmail={userEmail} projectId={projectId} />
     </div>
   );
@@ -196,15 +251,24 @@ function CredentialRow({ credential }: { credential: CredentialSummary }) {
     });
   };
 
+  const isConnectGoogle = credential.type === "connect:google";
   return (
     <li className="flex items-center gap-3 px-4 py-3">
-      <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-red-500/10 text-red-500">
-        <Mail className="size-5" />
-      </span>
+      {isConnectGoogle ? (
+        <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-brand/10 text-brand">
+          <LayoutGrid className="size-5" />
+        </span>
+      ) : (
+        <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-red-500/10 text-red-500">
+          <Mail className="size-5" />
+        </span>
+      )}
       <div className="min-w-0 flex-1">
         <p className="truncate font-medium">{credential.name}</p>
         <p className="truncate text-xs text-muted-foreground">
-          Gmail OAuth2 API{credential.email ? ` · ${credential.email}` : ""} · Connected {new Date(credential.createdAt).toLocaleDateString()}
+          {isConnectGoogle
+            ? `Google account · Sheets, Drive, Calendar, Docs · Connected ${new Date(credential.createdAt).toLocaleDateString()}`
+            : `Gmail OAuth2 API${credential.email ? ` · ${credential.email}` : ""} · Connected ${new Date(credential.createdAt).toLocaleDateString()}`}
         </p>
         {credential.description ? <p className="mt-0.5 truncate text-xs text-muted-foreground italic">{credential.description}</p> : null}
       </div>

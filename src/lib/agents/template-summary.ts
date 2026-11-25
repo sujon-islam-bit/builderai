@@ -25,6 +25,7 @@ const KIND_LABELS: Record<string, string> = {
   stop: "Stop and Error",
   approval: "Human Approval",
   gmail: "Gmail",
+  googlesheets: "Google Sheets",
   webhook: "Webhook",
   form: "Form",
   filter: "Filter",

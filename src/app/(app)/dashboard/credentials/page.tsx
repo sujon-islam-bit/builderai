@@ -4,6 +4,7 @@ import { CredentialsScreen } from "@/components/credentials/credentials-screen";
 import { OverviewHeader } from "@/components/home/overview-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { googleConnectReady, listCredentials } from "@/lib/actions/credentials";
+import { appBaseUrl, buildConnectUrl, CONNECT_GOOGLE_CREDENTIAL_TYPE, isConnectConfigured } from "@/lib/connect/client";
 import { requireUser } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Credentials" };
@@ -11,6 +12,7 @@ export const metadata: Metadata = { title: "Credentials" };
 async function CredentialsData({ flag, openCreate }: { flag: string | null; openCreate: boolean }) {
   const user = await requireUser();
   const [credentials, ready] = await Promise.all([listCredentials(), googleConnectReady()]);
+  const connectConfigured = isConnectConfigured();
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6">
       <CredentialsScreen
@@ -20,6 +22,13 @@ async function CredentialsData({ flag, openCreate }: { flag: string | null; open
         userEmail={user.email}
         flag={flag}
         openCreate={openCreate}
+        connectConfigured={connectConfigured}
+        connectUrl={
+          connectConfigured
+            ? buildConnectUrl("google", user.id, `${appBaseUrl()}/personal/credentials/connect-return`)
+            : null
+        }
+        googleConnected={credentials.some((c) => c.type === CONNECT_GOOGLE_CREDENTIAL_TYPE)}
         embedded
         createWorkflowHref="/dashboard"
       />

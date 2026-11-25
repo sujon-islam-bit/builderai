@@ -96,6 +96,13 @@ const CATEGORIES: Category[] = [
         icon: MailIcon,
         accentKind: "gmail" as NodeKind,
       },
+      {
+        item: { kind: "googlesheets" as NodeKind },
+        label: "Google Sheets",
+        description: "Read rows from a spreadsheet and add new rows",
+        icon: TableIcon,
+        accentKind: "googlesheets" as NodeKind,
+      },
       ...TOOL_CATALOG.map((tool) => ({
         item: { kind: "tool" as NodeKind, toolId: tool.id },
         label: tool.label,

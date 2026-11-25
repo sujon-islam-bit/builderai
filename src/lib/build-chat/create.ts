@@ -27,6 +27,7 @@ import {
   defaultCodeData,
   defaultFormData,
   defaultGmailData,
+  defaultGoogleSheetsData,
   defaultDatetimeData,
   defaultEvaluationData,
   defaultEvaluationtriggerData,
@@ -42,6 +43,7 @@ import {
 } from "@/lib/agents/defaults";
 import {
   GMAIL_OPERATIONS,
+  GOOGLESHEETS_OPERATIONS,
   HANDLES,
   parseAgentGraph,
   WEBHOOK_METHODS,
@@ -148,6 +150,9 @@ export interface WorkflowNodeSpec {
   to?: string;
   subject?: string;
   email_type?: string;
+  /** Google Sheets node fields */
+  spreadsheet_id?: string;
+  range?: string;
   /** Webhook trigger: HTTP method (GET/POST/PUT/PATCH/DELETE) */
   method?: string;
   /** Form trigger: page title + field labels, one per line (* = required) */
@@ -247,6 +252,7 @@ const NODE_KINDS = [
   "stop",
   "approval",
   "gmail",
+  "googlesheets",
   "webhook",
   "form",
   "classifier",
@@ -514,6 +520,20 @@ export function buildGraphFromSpec(
             subject: (n.subject ?? "").slice(0, 500),
             message: (n.message ?? "").slice(0, 5_000),
             emailType: n.email_type === "html" ? "html" : "text",
+          }),
+        });
+        break;
+      case "googlesheets":
+        nodes.push({
+          id: n.key,
+          type: "googlesheets",
+          position: pos,
+          data: defaultGoogleSheetsData({
+            label: (n.label || "Google Sheets").slice(0, 60),
+            operation: pick(n.operation, GOOGLESHEETS_OPERATIONS, "readRows"),
+            spreadsheetId: (n.spreadsheet_id ?? "").slice(0, 500),
+            range: (n.range || "A1:Z100").slice(0, 200),
+            values: (n.values_text ?? "").slice(0, 10_000),
           }),
         });
         break;

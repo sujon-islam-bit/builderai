@@ -27,6 +27,7 @@ import {
   type EndNodeData,
   type FormNodeData,
   type GmailNodeData,
+  type GoogleSheetsNodeData,
   type GraphSettings,
   type IfNodeData,
   type InfoExtractorNodeData,
@@ -65,6 +66,7 @@ export type NoopFlowNode = Node<NoopNodeData, "noop">;
 export type StopFlowNode = Node<StopNodeData, "stop">;
 export type ApprovalFlowNode = Node<ApprovalNodeData, "approval">;
 export type GmailFlowNode = Node<GmailNodeData, "gmail">;
+export type GoogleSheetsFlowNode = Node<GoogleSheetsNodeData, "googlesheets">;
 export type ClassifierFlowNode = Node<TextClassifierNodeData, "classifier">;
 export type ExtractorFlowNode = Node<InfoExtractorNodeData, "extractor">;
 export type SummarizerFlowNode = Node<SummarizerNodeData, "summarizer">;
@@ -113,6 +115,7 @@ export type FlowNode =
   | StopFlowNode
   | ApprovalFlowNode
   | GmailFlowNode
+  | GoogleSheetsFlowNode
   | WebhookFlowNode
   | FormFlowNode
   | ClassifierFlowNode
@@ -234,6 +237,7 @@ const NODE_SIZE: Record<NodeKind, { width: number; height: number }> = {
   stop: { width: 192, height: 80 },
   approval: { width: 224, height: 130 },
   gmail: { width: 224, height: 130 },
+  googlesheets: { width: 224, height: 130 },
   webhook: { width: 224, height: 130 },
   form: { width: 224, height: 130 },
   classifier: { width: 224, height: 150 },

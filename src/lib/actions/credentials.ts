@@ -48,6 +48,19 @@ export async function googleConnectReady(): Promise<boolean> {
   return googleOAuthConfigured();
 }
 
+/**
+ * The connect-service Google connection state for the signed-in user:
+ * whether the connect service is switched on at all, and whether this
+ * user has finished connecting their Google account through it.
+ */
+export async function connectGoogleStatus(): Promise<{ configured: boolean; connected: boolean }> {
+  const user = await requireUser();
+  const { getConnectGoogleConnectionId, isConnectConfigured } = await import("@/lib/connect/client");
+  const configured = isConnectConfigured();
+  const connected = configured ? Boolean(await getConnectGoogleConnectionId(user.id)) : false;
+  return { configured, connected };
+}
+
 const renameSchema = z.object({ id: z.string().min(1), name: z.string().trim().min(1).max(80) });
 
 export async function renameCredential(input: z.infer<typeof renameSchema>): Promise<ActionResult> {

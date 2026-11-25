@@ -294,6 +294,27 @@ export const gmailNodeDataSchema = z.object({
   search: z.string().max(500).default(""),
 });
 
+/* — Google Sheets (connect-service wiring, 2026-11-26) —
+   The first node that runs through the separate BuilderAI Connect
+   service: the user's Google account is connected there (one connection
+   covers the whole Google family), the tokens stay there, and this node
+   only carries the spreadsheet + range it should work on. Calls travel
+   builder-ai → connect /api/proxy → Google Sheets API. */
+
+export const GOOGLESHEETS_OPERATIONS = ["readRows", "appendRow"] as const;
+
+export const googleSheetsNodeDataSchema = z.object({
+  ...noteFields,
+  label,
+  operation: z.enum(GOOGLESHEETS_OPERATIONS).default("readRows"),
+  /** The spreadsheet's id (the long code in its Google Sheets URL) */
+  spreadsheetId: z.string().max(500).default(""),
+  /** Cell range in A1 notation, e.g. "Sheet1!A1:Z100" ({{templates}} allowed) */
+  range: z.string().max(200).default("A1:Z100"),
+  /** Append only: the new row as one line of comma-separated values */
+  values: z.string().max(10_000).default(""),
+});
+
 /* — AI utility blocks + data Summarize (n8n clone, item 2, 2026-11-25) —
    Studied click-by-click in n8n (see the goal workspace study file). The
    Classifier and Extractor call the workspace model with a structured-JSON
@@ -710,6 +731,7 @@ export const graphNodeSchema = z.discriminatedUnion("type", [
   z.object({ ...nodeBase, type: z.literal("stop"), data: stopNodeDataSchema }),
   z.object({ ...nodeBase, type: z.literal("approval"), data: approvalNodeDataSchema }),
   z.object({ ...nodeBase, type: z.literal("gmail"), data: gmailNodeDataSchema }),
+  z.object({ ...nodeBase, type: z.literal("googlesheets"), data: googleSheetsNodeDataSchema }),
   z.object({ ...nodeBase, type: z.literal("webhook"), data: webhookNodeDataSchema }),
   z.object({ ...nodeBase, type: z.literal("form"), data: formNodeDataSchema }),
   z.object({ ...nodeBase, type: z.literal("classifier"), data: textClassifierNodeDataSchema }),
@@ -789,6 +811,7 @@ export type NoopNodeData = z.infer<typeof noopNodeDataSchema>;
 export type StopNodeData = z.infer<typeof stopNodeDataSchema>;
 export type ApprovalNodeData = z.infer<typeof approvalNodeDataSchema>;
 export type GmailNodeData = z.infer<typeof gmailNodeDataSchema>;
+export type GoogleSheetsNodeData = z.infer<typeof googleSheetsNodeDataSchema>;
 export type WebhookNodeData = z.infer<typeof webhookNodeDataSchema>;
 export type FormNodeData = z.infer<typeof formNodeDataSchema>;
 export type GraphNode = z.infer<typeof graphNodeSchema>;
@@ -817,6 +840,7 @@ export type NodeDataByKind = {
   stop: StopNodeData;
   approval: ApprovalNodeData;
   gmail: GmailNodeData;
+  googlesheets: GoogleSheetsNodeData;
   webhook: WebhookNodeData;
   form: FormNodeData;
   classifier: TextClassifierNodeData;

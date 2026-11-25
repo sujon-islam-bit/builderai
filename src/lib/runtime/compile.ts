@@ -34,6 +34,7 @@ import {
 } from "./nodes/data-nodes";
 import { createCompressionNode, createEditimageNode, createFromfileNode, createTofileNode } from "./nodes/file-nodes";
 import { createGmailNode } from "./nodes/gmail-node";
+import { createGoogleSheetsNode } from "./nodes/googlesheets-node";
 import { createDatatableNode } from "./nodes/datatable-node";
 import { createEvaluationNode } from "./nodes/evaluation-node";
 import { createEndNode, createRouterNode } from "./nodes/router-node";
@@ -106,6 +107,7 @@ export function compileAgentGraph(graph: AgentGraph, ctx: RuntimeContext) {
       case "compression":
       case "editimage":
       case "datatable":
+      case "googlesheets":
         return `logic__${id}`;
       case "stop":
         return `stop__${id}`;
@@ -378,6 +380,12 @@ export function compileAgentGraph(graph: AgentGraph, ctx: RuntimeContext) {
     if (node.type === "datatable") {
       const key = `logic__${node.id}`;
       builder.addNode(key, createDatatableNode({ nodeId: node.id, data: node.data, ctx }));
+      builder.addEdge(key, targetOf(node.id, HANDLES.out));
+    }
+
+    if (node.type === "googlesheets") {
+      const key = `logic__${node.id}`;
+      builder.addNode(key, createGoogleSheetsNode({ nodeId: node.id, data: node.data, ctx }));
       builder.addEdge(key, targetOf(node.id, HANDLES.out));
     }
 
