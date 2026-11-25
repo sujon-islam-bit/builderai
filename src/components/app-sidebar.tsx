@@ -17,6 +17,7 @@ import {
   SearchIcon,
   SettingsIcon,
   ShieldIcon,
+  SparklesIcon,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -43,9 +44,9 @@ import { useMeasuredMinWidth } from "@/lib/use-min-width";
 import { cn } from "@/lib/utils";
 
 /** Sidebar structure mirrors n8n's: New chat, Overview, Personal, Inbox,
- * Projects, Templates, Insights, Instance settings; Logs + user block at the bottom.
- * (No Chats section: n8n has one main chat — the builder; agent conversations
- * live inside each agent's editor.) */
+ * Chats (recent assistant conversations), Projects, Templates, Insights,
+ * Instance settings; Logs + user block at the bottom. One main chat (the
+ * builder) — the Chats block lists ITS conversations, like n8n's sidebar. */
 const NAV_TOP: { href: string; label: string; icon: LucideIcon }[] = [
   { href: "/dashboard", label: "Overview", icon: HomeIcon },
   { href: "/personal", label: "Personal", icon: FolderIcon },
@@ -177,6 +178,27 @@ export function AppSidebar({ flush = false }: { flush?: boolean }) {
           ))}
         </nav>
 
+
+        {info && info.recentChats.length > 0 && (
+          <div className="mt-3 sidebar-closed:hidden">
+            <div className="flex items-center justify-between px-2 pb-1">
+              <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">Chats</p>
+              <Link href="/build/history" className="text-[11px] text-muted-foreground hover:text-foreground">
+                View all
+              </Link>
+            </div>
+            <nav className="grid gap-0.5">
+              {info.recentChats.map((chat) => (
+                <Row
+                  key={chat.id}
+                  item={{ href: `/build?c=${chat.id}`, label: chat.title, icon: SparklesIcon }}
+                  pathname={pathname}
+                  chatId={chatId}
+                />
+              ))}
+            </nav>
+          </div>
+        )}
 
         {info && info.projects.length > 0 && (
           <div className="mt-3">
