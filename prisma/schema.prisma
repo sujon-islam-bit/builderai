@@ -33,6 +33,15 @@ model User {
    * One-time credit packs. Not reset with the monthly allowance.
    */
   bonusCredits  Int            @default(0)
+  /// BYOK: the user's own AI provider ("gemini" | "openai" | "claude").
+  byokProvider  String?
+  /// The user's own API key, AES-GCM encrypted (see src/lib/byok.ts). Never sent to the client.
+  byokKey       String?        @db.Text
+  /// Model id to use with the BYOK provider; empty = the provider default.
+  byokModel     String?
+  /// When true (and a key is saved), this user's runs use their key and spend no credits.
+  byokEnabled   Boolean        @default(false)
+  triggers      AgentTrigger[]
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
   sessions      Session[]
@@ -110,6 +119,7 @@ model Agent {
   templateId    String?
   /// Disabled by the owner in the admin panel: hidden from runs until re-enabled.
   disabled      Boolean        @default(false)
+  triggers      AgentTrigger[]
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
   conversations Conversation[]
@@ -214,6 +224,38 @@ model Run {
   @@index([userId, startedAt])
   @@index([agentId, startedAt])
   @@map("run")
+}
+
+/// A user's schedule for one agent: the agent runs by itself at the chosen
+/// local time on the chosen days. A tiny external pinger calls
+/// POST /api/triggers/tick, which fires whatever is due. Triggered runs spend
+/// credits exactly like manual runs; at zero the trigger pauses itself.
+model AgentTrigger {
+  id           String    @id @default(cuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  agentId      String
+  agent        Agent     @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  /// The message the agent is run with on every fire.
+  input        String    @db.Text
+  enabled      Boolean   @default(true)
+  /// Local wall-clock time "HH:MM" in `timezone`.
+  timeOfDay    String
+  /// 0 = Sunday … 6 = Saturday; empty = every day.
+  daysOfWeek   Int[]
+  timezone     String
+  nextRunAt    DateTime
+  lastRunAt    DateTime?
+  /// Outcome of the last fire: "success" | "error" | "paused".
+  lastStatus   String?
+  /// Why the trigger paused itself, e.g. "credits", "agent-disabled".
+  pausedReason String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([enabled, nextRunAt])
+  @@index([userId])
+  @@map("agent_trigger")
 }
 
 // ─── Admin panel (customization phase) ───

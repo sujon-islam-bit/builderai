@@ -55,7 +55,7 @@ const FOOT: { href?: string; label: string; icon: LucideIcon; chevron?: boolean 
   { href: "/executions", label: "Executions", icon: HistoryIcon },
   { href: "/insights", label: "Insights", icon: ChartColumnIcon },
   { href: "/contact", label: "Help", icon: CircleHelpIcon, chevron: true },
-  { label: "Settings", icon: SettingsIcon },
+  { href: "/settings", label: "Settings", icon: SettingsIcon },
 ];
 
 const EASE = "duration-300 ease-out motion-reduce:transition-none";

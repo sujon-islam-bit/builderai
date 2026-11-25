@@ -89,3 +89,30 @@ export async function sendOtpEmail(email: string, otp: string) {
     html: emailHtml(otp, verifyUrl, returnUrl),
   });
 }
+
+/** A plain notification email (e.g. "your automation paused"). Same delivery
+ * rules as the sign-in codes: Gmail when configured, console in dev. */
+export async function sendNotificationEmail(to: string, subject: string, text: string) {
+  const user = process.env.GMAIL_USER;
+  const pass = process.env.GMAIL_APP_PASSWORD;
+
+  if (!user || !pass) {
+    if (emailDelivery() === "console") {
+      console.info(`\n[mail] Gmail is not configured, so no email was sent.\n[mail] To: ${to}\n[mail] Subject: ${subject}\n[mail] ${text}\n`);
+      return;
+    }
+    throw new Error("Email is not configured. Set GMAIL_USER and GMAIL_APP_PASSWORD.");
+  }
+
+  const transport = nodemailer.createTransport({
+    service: "gmail",
+    auth: { user, pass },
+  });
+
+  await transport.sendMail({
+    from: `BuilderAI <${user}>`,
+    to,
+    subject,
+    text,
+  });
+}

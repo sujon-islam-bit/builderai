@@ -7,6 +7,7 @@ import type { RunEvent } from "@/lib/runtime/events";
 import { runAgentGraph } from "@/lib/runtime/run";
 import { applyRunEvent, EMPTY_REPLY_CONTENT, emptyTranscript, FAILED_RUN_CONTENT } from "@/lib/runtime/transcript";
 import { chargeCredit, refundCredit, reserveCredit, type CreditReservation } from "@/lib/billing";
+import { getByokClient } from "@/lib/byok";
 import { createRunRecorder } from "@/lib/runs/steps";
 import { getCurrentUser } from "@/lib/session";
 import { getAdminSettings } from "@/lib/admin/settings";
@@ -107,10 +108,16 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       return plan === "pro" ? gate.pro : gate.free;
     };
 
+    // BYOK: when the user runs on their own API key, the run is theirs —
+    // no credit is taken at all (their provider bill, not ours).
+    const byokClient = await getByokClient(user.id);
+
     // Take one credit before anything is written. It is given back if Claude never answers.
-    const reserved = await reserveCredit(user.id);
-    if (!reserved.ok) return jsonError(402, reserved.error);
-    credit = reserved.reservation;
+    if (!byokClient) {
+      const reserved = await reserveCredit(user.id);
+      if (!reserved.ok) return jsonError(402, reserved.error);
+      credit = reserved.reservation;
+    }
     const runCredit = credit;
 
     // Find or create the conversation, then load its recent text history.
@@ -212,6 +219,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
             timeoutMs: RUN_TIMEOUT_MS,
             toolFilter,
             maxToolCallsPerRun: adminSettings.limits.maxToolCallsPerRun,
+            ...(byokClient ? { anthropic: byokClient } : {}),
           });
           let step = await run.next();
           while (!step.done) {
@@ -240,12 +248,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           const summary = recorder.finish();
           await Promise.all([
             prisma.conversation.update({ where: { id: conversationId }, data: { updatedAt: new Date() } }),
-            charged ? chargeCredit(runCredit, conversationId) : refundCredit(runCredit),
+            runCredit ? (charged ? chargeCredit(runCredit, conversationId) : refundCredit(runCredit)) : Promise.resolve(),
             finishRun({
               status: result.ok ? "success" : result.stopped || summary.stopped ? "stopped" : "error",
               output: charged ? content : "",
               error: result.ok || result.stopped ? null : (summary.error ?? "The run failed."),
-              creditsUsed: charged ? 1 : 0,
+              creditsUsed: runCredit && charged ? 1 : 0,
             }),
           ]);
           creditSettled = true;
@@ -258,7 +266,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         } finally {
           clearInterval(heartbeat);
           // The reply never got saved (unexpected error): don't charge for it.
-          if (!creditSettled) await refundCredit(runCredit).catch((error) => console.error("[run] credit refund failed", error));
+          if (!creditSettled && runCredit) await refundCredit(runCredit).catch((error) => console.error("[run] credit refund failed", error));
           if (!runFinished) {
             await finishRun({ status: "error", error: "The run ended unexpectedly." }).catch((error) => console.error("[run] could not save the run record", error));
           }

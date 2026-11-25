@@ -27,6 +27,7 @@ export function RunStatusBadge({ status, className }: { status: RunDisplayStatus
 const TRIGGERS: Record<string, string> = {
   builder: "Builder test",
   assistant: "Assistant",
+  schedule: "Scheduled",
 };
 
 export function triggerLabel(trigger: string) {
