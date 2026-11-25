@@ -2,8 +2,9 @@
 
 import "@xyflow/react/dist/style.css";
 
-import { Background, BackgroundVariant, ReactFlow, ReactFlowProvider } from "@xyflow/react";
+import { Background, BackgroundVariant, ReactFlow, ReactFlowProvider, useReactFlow } from "@xyflow/react";
 import {
+  ArrowLeftIcon,
   CheckIcon,
   ChevronDownIcon,
   ChevronUpIcon,
@@ -47,6 +48,16 @@ const STATUS_OPTIONS: { value: string; label: string }[] = [
   { value: "waiting", label: "Waiting" },
 ];
 
+/** Refit once the canvas has its real size (the init fit can race layout). */
+function FitOnMount() {
+  const rf = useReactFlow();
+  useEffect(() => {
+    const timer = setTimeout(() => void rf.fitView({ padding: 0.12, maxZoom: 1 }), 150);
+    return () => clearTimeout(timer);
+  }, [rf]);
+  return null;
+}
+
 function ExecutionCanvas({ graph, steps }: { graph: AgentGraph; steps: RunStep[] }) {
   const flow = useMemo(() => graphToFlow(graph), [graph]);
   const nodeStatus = useMemo(() => {
@@ -68,11 +79,13 @@ function ExecutionCanvas({ graph, steps }: { graph: AgentGraph; steps: RunStep[]
           elementsSelectable={false}
           panOnDrag
           zoomOnScroll
+          minZoom={0.15}
           fitView
           fitViewOptions={{ padding: 0.15, maxZoom: 1 }}
           proOptions={{ hideAttribution: true }}
         >
           <Background variant={BackgroundVariant.Dots} gap={28} size={1.1} />
+          <FitOnMount />
         </ReactFlow>
       </ReactFlowProvider>
     </BuilderContext>
@@ -159,8 +172,13 @@ export function ExecutionsExplorer({
 
   return (
     <div className="flex min-h-0 flex-1">
-      {/* ── List column ── */}
-      <aside className="flex w-[300px] shrink-0 flex-col border-r bg-background max-md:hidden">
+      {/* ── List column (full-width on phones until a run is picked) ── */}
+      <aside
+        className={cn(
+          "flex-col border-r bg-background",
+          selected ? "hidden md:flex md:w-[300px] md:shrink-0" : "flex w-full md:w-[300px] md:shrink-0",
+        )}
+      >
         <div className="p-4 pb-2">
           <h2 className="text-xl font-semibold">Executions</h2>
           <p className="mt-1 flex items-center gap-1.5 text-[13px] text-muted-foreground">
@@ -265,7 +283,7 @@ export function ExecutionsExplorer({
       </aside>
 
       {/* ── Detail pane ── */}
-      <section className="flex min-w-0 flex-1 flex-col">
+      <section className={cn("min-w-0 flex-1 flex-col", selected ? "flex" : "hidden md:flex")}>
         {!selected ? (
           <div className="flex flex-1 items-center justify-center p-8 text-center text-sm text-muted-foreground">
             {runs.length === 0 ? "No executions found for this workflow." : "Pick an execution from the list to see how it ran."}
@@ -273,6 +291,13 @@ export function ExecutionsExplorer({
         ) : (
           <>
             <div className="flex flex-wrap items-start gap-3 border-b px-4 py-3">
+              <Link
+                href={`/executions?agent=${agent.id}`}
+                className="-ml-1 rounded-md p-1.5 hover:bg-muted md:hidden"
+                aria-label="Back to executions list"
+              >
+                <ArrowLeftIcon className="size-5" />
+              </Link>
               <div className="min-w-0">
                 <h3 className="text-2xl font-semibold">{formatExecDate(selected.startedAt)}</h3>
                 <p className={cn("mt-1 text-sm", selectedLine?.tone === "error" ? "text-red-600 dark:text-red-400" : selectedLine?.tone === "success" ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground")}>
