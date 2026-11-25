@@ -3,6 +3,7 @@ import { DEFAULT_MODEL } from "./models";
 import type {
   AgentGraph,
   AgentNodeData,
+  ApprovalNodeData,
   CodeNodeData,
   DatetimeNodeData,
   EndNodeData,
@@ -128,6 +129,10 @@ export function defaultStopData(overrides: Partial<StopNodeData> = {}): StopNode
   return { label: "Stop", message: "", failRun: true, ...overrides };
 }
 
+export function defaultApprovalData(overrides: Partial<ApprovalNodeData> = {}): ApprovalNodeData {
+  return { label: "Human approval", message: "Approve this step?", ...overrides };
+}
+
 /** Build a node of any kind with sensible defaults (used by the palette drop handler). */
 export function createNode(
   kind: NodeKind,
@@ -166,6 +171,8 @@ export function createNode(
       return { id, type: "noop", position, data: defaultNoopData() };
     case "stop":
       return { id, type: "stop", position, data: defaultStopData() };
+    case "approval":
+      return { id, type: "approval", position, data: defaultApprovalData() };
   }
 }
 

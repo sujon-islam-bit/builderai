@@ -61,6 +61,7 @@ const NO_STEPS: Record<RunDisplayStatus, string> = {
   error: "The run failed before its first step.",
   stopped: "The run was stopped before its first step.",
   interrupted: "The run ended before its first step was recorded.",
+  waiting: "The run is paused, waiting for an approval in the Inbox.",
 };
 
 /** The run's steps in order, with a small timeline bar showing when each one ran. */

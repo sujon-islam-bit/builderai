@@ -84,6 +84,7 @@ const MINIMAP_COLORS: Record<string, string> = {
   merge: "#22c55e",
   noop: "#a1a1aa",
   stop: "#ef4444",
+  approval: "#d97706",
 };
 
 /** For useSyncExternalStore: a "store" that never changes, used only to tell hydration
@@ -441,6 +442,8 @@ function BuilderInner({ agent, initialGraph }: AgentBuilderProps) {
             : source.data.cases.find((c) => c.id === edge.sourceHandle)?.label;
       } else if (source?.type === "loop") {
         label = edge.sourceHandle === HANDLES.loopBody ? "Loop" : edge.sourceHandle === HANDLES.loopDone ? "Done" : undefined;
+      } else if (source?.type === "approval") {
+        label = edge.sourceHandle === HANDLES.approved ? "Approved" : edge.sourceHandle === HANDLES.rejected ? "Rejected" : undefined;
       }
       return {
         ...edge,

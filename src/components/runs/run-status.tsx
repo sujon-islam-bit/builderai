@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, LoaderCircle, OctagonX, Square } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Hourglass, LoaderCircle, OctagonX, Square } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { RunDisplayStatus } from "@/lib/runs/queries";
 import { cn } from "@/lib/utils";
@@ -12,6 +12,7 @@ const STATUS: Record<RunDisplayStatus, { label: string; icon: LucideIcon; classN
   stopped: { label: "Stopped", icon: Square, className: "text-zinc-500 dark:text-zinc-400" },
   running: { label: "Running", icon: LoaderCircle, className: "animate-spin text-sky-600 dark:text-sky-400" },
   interrupted: { label: "Interrupted", icon: AlertTriangle, className: "text-amber-600 dark:text-amber-400" },
+  waiting: { label: "Waiting for approval", icon: Hourglass, className: "text-amber-600 dark:text-amber-400" },
 };
 
 export function RunStatusBadge({ status, className }: { status: RunDisplayStatus; className?: string }) {

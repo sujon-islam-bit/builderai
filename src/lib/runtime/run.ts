@@ -30,6 +30,23 @@ export interface RunOptions {
   toolFilter?: (toolId: string) => boolean;
   /** Admin panel cap on tool calls per run. */
   maxToolCallsPerRun?: number;
+  /** Resume a run that paused for approval: enter at the approval node's
+   * chosen output with the state snapshot taken when it paused. */
+  resume?: { nodeId: string; handle: string; snapshot: RunSnapshot };
+}
+
+/** The serializable part of the run state, saved when a run pauses for
+ * approval and restored when the decision resumes it. */
+export interface RunSnapshot {
+  input: string;
+  text: string;
+  vars: Record<string, string>;
+  lastOutput: string;
+  outputs: Record<string, string>;
+  threads: Record<string, Anthropic.Beta.BetaMessageParam[]>;
+  routeChoice: Record<string, string>;
+  branchChoice: Record<string, string>;
+  loopState: Record<string, { items: string[]; index: number }>;
 }
 
 export interface RunResult {
@@ -37,6 +54,9 @@ export interface RunResult {
   output: string;
   /** The run ended early because it was stopped or timed out (`ok` is false) */
   stopped?: boolean;
+  /** The run paused at a Human Approval step; the caller parks it in the
+   * Inbox with this snapshot until the decision resumes it. */
+  waiting?: { nodeId: string; label: string; question: string; snapshot: RunSnapshot };
 }
 
 /** Stop vs. time limit: `AbortSignal.timeout()` aborts with a DOMException named "TimeoutError". */
@@ -83,13 +103,25 @@ export async function* runAgentGraph(options: RunOptions): AsyncGenerator<RunEve
       ),
       toolFilter: options.toolFilter,
       maxToolCallsPerRun: options.maxToolCallsPerRun,
+      resume: options.resume ? { nodeId: options.resume.nodeId, handle: options.resume.handle } : undefined,
     };
 
     const compiled = compileAgentGraph(graph, ctx);
-    const stream = await compiled.stream(
-      { input },
-      { streamMode: ["custom", "values"], recursionLimit, signal },
-    );
+    const snap = options.resume?.snapshot;
+    const initialState = snap
+      ? {
+          input: snap.input,
+          text: snap.text,
+          vars: snap.vars,
+          lastOutput: snap.lastOutput,
+          outputs: snap.outputs,
+          threads: snap.threads,
+          routeChoice: snap.routeChoice,
+          branchChoice: { ...snap.branchChoice, [options.resume!.nodeId]: options.resume!.handle },
+          loopState: snap.loopState,
+        }
+      : { input };
+    const stream = await compiled.stream(initialState, { streamMode: ["custom", "values"], recursionLimit, signal });
 
     for await (const [mode, chunk] of stream) {
       if (mode === "custom") yield chunk as RunEvent;
@@ -115,6 +147,32 @@ export async function* runAgentGraph(options: RunOptions): AsyncGenerator<RunEve
         await memory.save(conversationId, node.id, thread);
       }
     }
+  }
+
+  // A Human Approval step paused the run: hand the caller a snapshot so it
+  // can park the run in the Inbox and resume it after the decision.
+  const approval = finalState?.approval;
+  if (approval && finalState) {
+    return {
+      ok: false,
+      output: finalState.lastOutput ?? "",
+      waiting: {
+        nodeId: approval.nodeId,
+        label: approval.label,
+        question: approval.question,
+        snapshot: {
+          input: finalState.input,
+          text: finalState.text,
+          vars: finalState.vars,
+          lastOutput: finalState.lastOutput,
+          outputs: finalState.outputs,
+          threads: finalState.threads,
+          routeChoice: finalState.routeChoice,
+          branchChoice: finalState.branchChoice,
+          loopState: finalState.loopState,
+        },
+      },
+    };
   }
 
   // A Stop block ended the run early: report its outcome (a designed

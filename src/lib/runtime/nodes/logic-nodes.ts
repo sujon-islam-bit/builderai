@@ -4,6 +4,7 @@ import { createContext, Script } from "node:vm";
 import type { LangGraphRunnableConfig } from "@langchain/langgraph";
 import {
   HANDLES,
+  type ApprovalNodeData,
   type CodeNodeData,
   type ConditionOperator,
   type DatetimeNodeData,
@@ -382,5 +383,31 @@ export function createStopNode(spec: { nodeId: string; data: StopNodeData }) {
       halted: { nodeId, message, fail: data.failRun },
       ...(data.message.trim() ? { lastOutput: data.message.trim() } : {}),
     };
+  };
+}
+
+/* — Human approval — */
+
+/**
+ * Pauses the run: sets the `approval` state channel, which the caller turns
+ * into an Inbox item plus a resumable state snapshot. The graph routes this
+ * node straight to END for the first segment; the decision resumes the run
+ * from the matching output (see compile.ts `resume` and lib/approvals.ts).
+ */
+export function createApprovalNode(spec: { nodeId: string; data: ApprovalNodeData }) {
+  const { nodeId, data } = spec;
+  return async (_state: RunStateType, config: LangGraphRunnableConfig): Promise<RunStateUpdate> => {
+    const emit = emitter(config);
+    emit({ type: "node_start", nodeId, nodeType: "approval", label: data.label });
+    const question = data.message.trim() || "Approve this step?";
+    emit({
+      type: "notice",
+      level: "info",
+      nodeId,
+      message: "Waiting for approval — this run is paused. It continues from the Inbox.",
+    });
+    emit({ type: "approval_required", nodeId, label: data.label, question });
+    emit({ type: "node_end", nodeId });
+    return { approval: { nodeId, label: data.label, question } };
   };
 }

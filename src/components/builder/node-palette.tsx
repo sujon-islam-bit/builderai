@@ -18,6 +18,7 @@ import {
   SplitIcon,
   SquareIcon,
   TimerIcon,
+  UserCheckIcon,
   type LucideIcon,
 } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -68,6 +69,7 @@ const SECTIONS: { title: string; entries: PaletteEntryDef[] }[] = [
       { item: { kind: "merge" }, label: "Merge", description: "Join paths back into one", icon: MergeIcon, accentKind: "merge" },
       { item: { kind: "noop" }, label: "No Operation", description: "Pass through, do nothing", icon: CircleDashedIcon, accentKind: "noop" },
       { item: { kind: "stop" }, label: "Stop and Error", description: "End the run here", icon: OctagonXIcon, accentKind: "stop" },
+      { item: { kind: "approval" }, label: "Human Approval", description: "Pause and wait for a yes or no", icon: UserCheckIcon, accentKind: "approval" },
     ],
   },
   {

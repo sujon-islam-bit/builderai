@@ -2,6 +2,7 @@ import "server-only";
 
 import type { AgentTrigger, Prisma } from "@/generated/prisma/client";
 import { parseAgentGraph } from "@/lib/agents/schema";
+import { parkApproval } from "@/lib/approvals";
 import { chargeCredit, refundCredit, reserveCredit, type CreditReservation } from "@/lib/billing";
 import { getByokClient } from "@/lib/byok";
 import { getAdminSettings } from "@/lib/admin/settings";
@@ -107,7 +108,7 @@ async function pauseTrigger(trigger: AgentTrigger, reason: string, email?: { to:
 
 /** Run one due trigger to completion. The caller (tick) has already claimed
  * it by advancing nextRunAt, so a slow run can't be fired twice. */
-export async function executeTrigger(trigger: AgentTrigger): Promise<"success" | "error" | "paused" | "skipped"> {
+export async function executeTrigger(trigger: AgentTrigger): Promise<"success" | "error" | "paused" | "skipped" | "waiting"> {
   const [agent, userRow, adminSettings] = await Promise.all([
     prisma.agent.findUnique({ where: { id: trigger.agentId } }),
     prisma.user.findUnique({ where: { id: trigger.userId }, select: { plan: true, role: true, suspended: true, email: true } }),
@@ -200,6 +201,50 @@ export async function executeTrigger(trigger: AgentTrigger): Promise<"success" |
     const result = step.value;
 
     const streamedText = transcript.parts.flatMap((p) => (p.kind === "text" ? [p.text] : [])).join("\n\n");
+
+    // A Human Approval step paused the run: park it in the Inbox and keep
+    // the credit reservation open until the decision finishes the run.
+    if (result.waiting) {
+      await prisma.message.create({
+        data: { conversationId: conversation.id, role: "user", content: trigger.input },
+      });
+      if (streamedText.trim() !== "") {
+        await prisma.message.create({
+          data: { conversationId: conversation.id, role: "assistant", content: streamedText, trace: transcript as unknown as Prisma.InputJsonValue },
+        });
+      }
+      await parkApproval({
+        userId: trigger.userId,
+        runId: runRow.id,
+        agentId: agent.id,
+        agentName: agent.name,
+        conversationId: conversation.id,
+        trigger: "schedule",
+        waiting: result.waiting,
+        graph,
+        credit: reservation,
+        hadReply: streamedText.trim() !== "",
+        previewText: streamedText || result.output,
+      });
+      const waitSummary = recorder.finish();
+      await prisma.run.update({
+        where: { id: runRow.id },
+        data: {
+          status: "waiting",
+          output: streamedText,
+          steps: waitSummary.steps as unknown as Prisma.InputJsonValue,
+          inputTokens: waitSummary.inputTokens,
+          outputTokens: waitSummary.outputTokens,
+          creditsUsed: 0,
+        },
+      });
+      await prisma.agentTrigger.update({
+        where: { id: trigger.id },
+        data: { lastRunAt: new Date(), lastStatus: "waiting", pausedReason: null },
+      });
+      creditSettled = true;
+      return "waiting";
+    }
     const replyText = result.ok ? result.output : streamedText;
     const content = replyText.trim() ? replyText : result.ok ? EMPTY_REPLY_CONTENT : FAILED_RUN_CONTENT;
     await prisma.message.create({

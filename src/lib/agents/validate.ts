@@ -250,6 +250,32 @@ export function validateGraph(graph: AgentGraph): GraphIssue[] {
       }
       case "stop":
         break;
+      case "approval": {
+        for (const handle of [HANDLES.approved, HANDLES.rejected]) {
+          if (edgesFrom(graph, node.id, handle).length > 1) {
+            issues.push({
+              level: "error",
+              message: `"${node.data.label}" has more than one step on its ${handle} output.`,
+              nodeId: node.id,
+            });
+          }
+        }
+        if (edgesFrom(graph, node.id, HANDLES.approved).length === 0) {
+          issues.push({
+            level: "warning",
+            message: `"${node.data.label}" has nothing on its Approved output — approving will end the run.`,
+            nodeId: node.id,
+          });
+        }
+        if (edgesFrom(graph, node.id, HANDLES.rejected).length === 0) {
+          issues.push({
+            level: "warning",
+            message: `"${node.data.label}" has nothing on its Rejected output — rejecting will end the run.`,
+            nodeId: node.id,
+          });
+        }
+        break;
+      }
     }
   }
 

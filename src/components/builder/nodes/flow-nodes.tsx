@@ -18,6 +18,7 @@ import {
   SplitIcon,
   SquareIcon,
   TimerIcon,
+  UserCheckIcon,
   WrenchIcon,
 } from "lucide-react";
 import { memo, useEffect } from "react";
@@ -27,6 +28,7 @@ import { getToolCatalogEntry } from "@/lib/tools/catalog";
 import { cn } from "@/lib/utils";
 import type {
   AgentFlowNode,
+  ApprovalFlowNode,
   CodeFlowNode,
   DatetimeFlowNode,
   EndFlowNode,
@@ -239,6 +241,21 @@ export const LoopNode = memo(function LoopNode({ id, data, selected }: NodeProps
   );
 });
 
+export const ApprovalNode = memo(function ApprovalNode({ id, data, selected }: NodeProps<ApprovalFlowNode>) {
+  return (
+    <BaseNode id={id} kind="approval" icon={UserCheckIcon} title={data.label} subtitle="Approval · Waits in Inbox" selected={selected} className="w-56">
+      <Handle type="target" position={Position.Left} id={HANDLES.in} />
+      <BranchRows
+        rows={[
+          { id: HANDLES.approved, label: "Approved" },
+          { id: HANDLES.rejected, label: "Rejected" },
+        ]}
+        handleClassName="border-amber-500/70!"
+      />
+    </BaseNode>
+  );
+});
+
 /** One-line summary body for the simple pass-through logic blocks. */
 function SimpleLogicNode({
   id,
@@ -381,4 +398,5 @@ export const nodeTypes = {
   merge: MergeNode,
   noop: NoopNode,
   stop: StopNode,
+  approval: ApprovalNode,
 };

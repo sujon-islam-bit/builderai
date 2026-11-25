@@ -28,6 +28,10 @@ export const HANDLES = {
   loopBody: "loop",
   /** Loop node: all items done, continue here */
   loopDone: "done",
+  /** Approval node: the run was approved in the Inbox */
+  approved: "approved",
+  /** Approval node: the run was rejected in the Inbox */
+  rejected: "rejected",
 } as const;
 
 const label = z.string().trim().min(1, "Label is required").max(80);
@@ -187,6 +191,16 @@ export const stopNodeDataSchema = z.object({
   failRun: z.boolean().default(true),
 });
 
+/* — Human approval (customization, 2026-11-25) —
+   Pauses the run and waits in the user's Inbox until someone approves or
+   rejects it there. The run then continues down the matching output. */
+
+export const approvalNodeDataSchema = z.object({
+  label,
+  /** The question shown in the Inbox ("Send this email?") */
+  message: z.string().max(1000).default(""),
+});
+
 const nodeBase = { id: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/, "Invalid node id"), position };
 
 export const graphNodeSchema = z.discriminatedUnion("type", [
@@ -205,6 +219,7 @@ export const graphNodeSchema = z.discriminatedUnion("type", [
   z.object({ ...nodeBase, type: z.literal("merge"), data: mergeNodeDataSchema }),
   z.object({ ...nodeBase, type: z.literal("noop"), data: noopNodeDataSchema }),
   z.object({ ...nodeBase, type: z.literal("stop"), data: stopNodeDataSchema }),
+  z.object({ ...nodeBase, type: z.literal("approval"), data: approvalNodeDataSchema }),
 ]);
 
 export const graphEdgeSchema = z.object({
@@ -245,6 +260,7 @@ export type DatetimeNodeData = z.infer<typeof datetimeNodeDataSchema>;
 export type MergeNodeData = z.infer<typeof mergeNodeDataSchema>;
 export type NoopNodeData = z.infer<typeof noopNodeDataSchema>;
 export type StopNodeData = z.infer<typeof stopNodeDataSchema>;
+export type ApprovalNodeData = z.infer<typeof approvalNodeDataSchema>;
 export type GraphNode = z.infer<typeof graphNodeSchema>;
 export type GraphEdge = z.infer<typeof graphEdgeSchema>;
 export type GraphSettings = z.infer<typeof graphSettingsSchema>;
@@ -267,6 +283,7 @@ export type NodeDataByKind = {
   merge: MergeNodeData;
   noop: NoopNodeData;
   stop: StopNodeData;
+  approval: ApprovalNodeData;
 };
 
 /**

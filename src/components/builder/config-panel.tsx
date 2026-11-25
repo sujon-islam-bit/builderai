@@ -15,6 +15,7 @@ import {
   MergeConfig,
   NoopConfig,
   SetConfig,
+  ApprovalConfig,
   StopConfig,
   SwitchConfig,
   WaitConfig,
@@ -130,6 +131,9 @@ export function ConfigPanel(props: ConfigPanelProps) {
       break;
     case "stop":
       body = <StopConfig data={selected.data} onChange={update} />;
+      break;
+    case "approval":
+      body = <ApprovalConfig data={selected.data} onChange={update} />;
       break;
   }
 

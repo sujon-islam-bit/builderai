@@ -1,0 +1,58 @@
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import { BuildChat, type BuildChatMessage } from "@/components/build/build-chat";
+import { prisma } from "@/lib/prisma";
+import { requireUser } from "@/lib/session";
+
+export const metadata: Metadata = {
+  title: "Build with AI",
+  robots: { index: false, follow: false },
+};
+
+type BuildSearchParams = Promise<{ c?: string }>;
+
+/** Build-with-AI: describe an agent in plain words, the assistant builds it. */
+async function Build({ searchParams }: { searchParams: BuildSearchParams }) {
+  const { c } = await searchParams;
+  const user = await requireUser();
+
+  const chats = await prisma.builderChat.findMany({
+    where: { userId: user.id },
+    orderBy: { updatedAt: "desc" },
+    take: 20,
+    select: { id: true, title: true },
+  });
+  const open = c ? chats.find((chat) => chat.id === c) ?? null : null;
+
+  let initialMessages: BuildChatMessage[] = [];
+  if (open) {
+    const rows = await prisma.builderMessage.findMany({
+      where: { chatId: open.id },
+      orderBy: { createdAt: "asc" },
+      take: 100,
+      select: { id: true, role: true, content: true, createdAgentId: true },
+    });
+    const agentIds = [...new Set(rows.flatMap((r) => (r.createdAgentId ? [r.createdAgentId] : [])))];
+    const agents = agentIds.length
+      ? await prisma.agent.findMany({ where: { id: { in: agentIds } }, select: { id: true, name: true } })
+      : [];
+    const nameById = new Map(agents.map((a) => [a.id, a.name]));
+    initialMessages = rows.map((r) => ({
+      id: r.id,
+      role: r.role,
+      content: r.content,
+      createdAgentId: r.createdAgentId,
+      createdAgentName: r.createdAgentId ? (nameById.get(r.createdAgentId) ?? null) : null,
+    }));
+  }
+
+  return <BuildChat chats={chats} initialChatId={open?.id ?? null} initialMessages={initialMessages} />;
+}
+
+export default function BuildPage({ searchParams }: { searchParams: BuildSearchParams }) {
+  return (
+    <Suspense fallback={<div className="h-[calc(100svh-3.5rem)]" />}>
+      <Build searchParams={searchParams} />
+    </Suspense>
+  );
+}

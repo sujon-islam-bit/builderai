@@ -10,16 +10,19 @@ import { addDays, dayIn } from "@/lib/time-zone";
  */
 
 export const RUNS_PAGE_SIZE = 20;
-export const STATUS_FILTERS = ["success", "error", "stopped", "running"] as const;
+export const STATUS_FILTERS = ["success", "error", "stopped", "running", "waiting"] as const;
 export const INSIGHT_RANGES = [7, 30, 90] as const;
 
 /** A run still "running" well past the 5-minute run limit was cut off (server restart, crash). */
 const STALE_RUN_MS = 6 * 60 * 1000;
 
-export type RunDisplayStatus = RunStatus | "interrupted";
+export type RunDisplayStatus = RunStatus | "interrupted" | "waiting";
 
 export function displayStatus(status: string, startedAt: Date): RunDisplayStatus {
   if (status === "running") return Date.now() - startedAt.getTime() > STALE_RUN_MS ? "interrupted" : "running";
+  // A run paused at a Human Approval step waits as long as it takes — it is
+  // never "stale", and it has not failed.
+  if (status === "waiting") return "waiting";
   return status === "success" || status === "stopped" ? status : "error";
 }
 

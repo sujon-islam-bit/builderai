@@ -3,6 +3,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { getAgentForUser } from "@/lib/agents/data";
 import { agentGraphSchema, parseAgentGraph } from "@/lib/agents/schema";
 import { getAdminSettings } from "@/lib/admin/settings";
+import { parkApproval } from "@/lib/approvals";
 import { chargeCredit, refundCredit, reserveCredit, type CreditReservation } from "@/lib/billing";
 import { getByokClient } from "@/lib/byok";
 import { prisma } from "@/lib/prisma";
@@ -160,6 +161,40 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           step = await run.next();
         }
         const result = step.value;
+
+        // A Human Approval step paused the run: park it in the Inbox and
+        // keep the credit reservation open until the decision finishes it.
+        if (result.waiting) {
+          await parkApproval({
+            userId: user.id,
+            runId,
+            agentId: agent.id,
+            agentName: agent.name,
+            conversationId: null,
+            trigger: "workflow",
+            waiting: result.waiting,
+            graph,
+            credit: runCredit,
+            hadReply: streamedText.trim() !== "",
+            previewText: streamedText || result.output,
+          });
+          const waitSummary = recorder.finish();
+          await prisma.run.update({
+            where: { id: runId },
+            data: {
+              status: "waiting",
+              output: streamedText,
+              steps: waitSummary.steps as unknown as Prisma.InputJsonValue,
+              inputTokens: waitSummary.inputTokens,
+              outputTokens: waitSummary.outputTokens,
+              creditsUsed: 0,
+            },
+          });
+          creditSettled = true;
+          runFinished = true;
+          send({ type: "workflow_done", runId, ok: false, output: "Paused — this run is waiting for approval in the Inbox.", creditsUsed: 0 });
+          return;
+        }
 
         // You pay when you got an answer: a successful run, or one that
         // streamed a reply before stopping. Anything else is refunded.

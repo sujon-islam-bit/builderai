@@ -74,6 +74,14 @@ export const RunState = Annotation.Root({
     reducer: (_, next) => next,
     default: () => null,
   }),
+
+  /** Set by a Human Approval block: the run pauses here and waits in the
+   * user's Inbox. The caller saves a state snapshot; deciding the approval
+   * resumes the run from this node's chosen output. */
+  approval: Annotation<{ nodeId: string; label: string; question: string } | null>({
+    reducer: (_, next) => next,
+    default: () => null,
+  }),
 });
 
 export type RunStateType = typeof RunState.State;

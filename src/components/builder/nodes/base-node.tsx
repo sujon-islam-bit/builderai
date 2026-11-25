@@ -23,6 +23,7 @@ export const NODE_ACCENTS: Record<NodeKind, { tile: string; ring: string; label:
   merge: { tile: "bg-green-500/12 text-green-600 dark:text-green-400", ring: "border-green-500/40", label: "Merge" },
   noop: { tile: "bg-muted text-muted-foreground", ring: "border-muted-foreground/40", label: "No operation" },
   stop: { tile: "bg-red-500/12 text-red-600 dark:text-red-400", ring: "border-red-500/40", label: "Stop" },
+  approval: { tile: "bg-amber-500/15 text-amber-700 dark:text-amber-400", ring: "border-amber-500/40", label: "Approval" },
 };
 
 interface BaseNodeProps {

@@ -7,6 +7,7 @@ import { edgesFrom, nodeById, toolsForAgent } from "@/lib/agents/validate";
 import { resolveTool } from "@/lib/tools/server";
 import { createAgentNode } from "./nodes/agent-node";
 import {
+  createApprovalNode,
   createCodeNode,
   createDatetimeNode,
   createIfNode,
@@ -64,6 +65,8 @@ export function compileAgentGraph(graph: AgentGraph, ctx: RuntimeContext) {
         return `logic__${id}`;
       case "stop":
         return `stop__${id}`;
+      case "approval":
+        return `approval__${id}`;
       default:
         return END; // tools and start are never flow targets (validation enforces this)
     }
@@ -78,15 +81,36 @@ export function compileAgentGraph(graph: AgentGraph, ctx: RuntimeContext) {
   const start = graph.nodes.find((n) => n.type === "start");
   if (!start) throw new Error("The graph has no Start node.");
 
-  // Only compile flow nodes reachable from Start: LangGraph rejects unreachable nodes.
+  // Only compile the nodes this segment can actually reach in the COMPILED
+  // topology: LangGraph rejects unreachable nodes. An approval step ends a
+  // segment, so the steps behind it are compiled at decision time instead —
+  // a resumed run enters at the approval's chosen output and skips the rest.
+  const entryEdge = ctx.resume
+    ? edgesFrom(graph, ctx.resume.nodeId, ctx.resume.handle)[0]
+    : edgesFrom(graph, start.id, HANDLES.out)[0];
   const reachable = new Set<string>();
-  const queue = [start.id];
+  const queue = entryEdge ? [entryEdge.target] : [];
   while (queue.length) {
     const id = queue.shift()!;
-    for (const e of graph.edges) {
-      if (e.source === id && !reachable.has(e.target)) {
-        reachable.add(e.target);
-        queue.push(e.target);
+    if (reachable.has(id)) continue;
+    reachable.add(id);
+    const node = nodeById(graph, id);
+    if (!node) continue;
+    // A segment ends at these, so nothing behind them is compiled now.
+    if (node.type === "approval" || node.type === "stop" || node.type === "end") continue;
+    const handles =
+      node.type === "if"
+        ? [HANDLES.trueBranch, HANDLES.falseBranch]
+        : node.type === "switch"
+          ? [...node.data.cases.map((c) => c.id), HANDLES.defaultRoute]
+          : node.type === "loop"
+            ? [HANDLES.loopBody, HANDLES.loopDone]
+            : node.type === "router"
+              ? [...node.data.routes.map((r) => r.id), HANDLES.defaultRoute]
+              : [HANDLES.out];
+    for (const h of handles) {
+      for (const e of edgesFrom(graph, id, h)) {
+        if (!reachable.has(e.target)) queue.push(e.target);
       }
     }
   }
@@ -198,8 +222,17 @@ export function compileAgentGraph(graph: AgentGraph, ctx: RuntimeContext) {
       builder.addNode(`stop__${node.id}`, createStopNode({ nodeId: node.id, data: node.data }));
       builder.addEdge(`stop__${node.id}`, END);
     }
+
+    if (node.type === "approval") {
+      // First segment: reaching the approval step ends the stream here; the
+      // run's continuation is compiled again at decision time (ctx.resume).
+      builder.addNode(`approval__${node.id}`, createApprovalNode({ nodeId: node.id, data: node.data }));
+      builder.addEdge(`approval__${node.id}`, END);
+    }
   }
 
-  builder.addEdge(START, targetOf(start.id, HANDLES.out));
+  // A resumed run enters at the approval step's chosen output; the steps
+  // before it already ran in the first segment and are skipped.
+  builder.addEdge(START, ctx.resume ? targetOf(ctx.resume.nodeId, ctx.resume.handle) : targetOf(start.id, HANDLES.out));
   return builder.compile();
 }

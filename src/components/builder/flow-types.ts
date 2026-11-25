@@ -3,6 +3,7 @@ import {
   agentGraphSchema,
   type AgentGraph,
   type AgentNodeData,
+  type ApprovalNodeData,
   type CodeNodeData,
   type DatetimeNodeData,
   type EndNodeData,
@@ -37,6 +38,7 @@ export type DatetimeFlowNode = Node<DatetimeNodeData, "datetime">;
 export type MergeFlowNode = Node<MergeNodeData, "merge">;
 export type NoopFlowNode = Node<NoopNodeData, "noop">;
 export type StopFlowNode = Node<StopNodeData, "stop">;
+export type ApprovalFlowNode = Node<ApprovalNodeData, "approval">;
 export type FlowNode =
   | StartFlowNode
   | AgentFlowNode
@@ -52,7 +54,8 @@ export type FlowNode =
   | DatetimeFlowNode
   | MergeFlowNode
   | NoopFlowNode
-  | StopFlowNode;
+  | StopFlowNode
+  | ApprovalFlowNode;
 export type FlowEdge = Edge;
 /** Drag-and-drop payload from the palette. */
 export const DND_MIME = "application/x-builderai-node";
@@ -126,6 +129,7 @@ const NODE_SIZE: Record<NodeKind, { width: number; height: number }> = {
   merge: { width: 176, height: 64 },
   noop: { width: 176, height: 64 },
   stop: { width: 192, height: 80 },
+  approval: { width: 224, height: 130 },
 };
 
 /**

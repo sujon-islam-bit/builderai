@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import type { RunEvent } from "@/lib/runtime/events";
 import { runAgentGraph } from "@/lib/runtime/run";
 import { applyRunEvent, EMPTY_REPLY_CONTENT, emptyTranscript, FAILED_RUN_CONTENT } from "@/lib/runtime/transcript";
+import { parkApproval } from "@/lib/approvals";
 import { chargeCredit, refundCredit, reserveCredit, type CreditReservation } from "@/lib/billing";
 import { getByokClient } from "@/lib/byok";
 import { createRunRecorder } from "@/lib/runs/steps";
@@ -227,6 +228,58 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
             step = await run.next();
           }
           const result = step.value;
+
+          // A Human Approval step paused the run: save any partial reply,
+          // park the run in the Inbox and keep the credit reservation open —
+          // it settles when the decision finishes the run.
+          if (result.waiting) {
+            const partialText = transcript.parts.flatMap((p) => (p.kind === "text" ? [p.text] : [])).join("\n\n");
+            const hadReply = partialText.trim() !== "";
+            if (hadReply) {
+              await prisma.message.create({
+                data: {
+                  conversationId,
+                  role: "assistant",
+                  content: partialText,
+                  trace: transcript as unknown as Prisma.InputJsonValue,
+                },
+              });
+            }
+            await parkApproval({
+              userId,
+              runId,
+              agentId: agent.id,
+              agentName: agent.name,
+              conversationId,
+              trigger: body.data.source ?? "assistant",
+              waiting: result.waiting,
+              graph,
+              credit: runCredit,
+              hadReply,
+              previewText: partialText || result.output,
+            });
+            const waitSummary = recorder.finish();
+            await prisma.run.update({
+              where: { id: runId },
+              data: {
+                status: "waiting",
+                output: partialText,
+                steps: waitSummary.steps as unknown as Prisma.InputJsonValue,
+                inputTokens: waitSummary.inputTokens,
+                outputTokens: waitSummary.outputTokens,
+                creditsUsed: 0,
+              },
+            });
+            await prisma.conversation.update({ where: { id: conversationId }, data: { updatedAt: new Date() } });
+            creditSettled = true;
+            runFinished = true;
+            send({
+              type: "done",
+              output: partialText || "This run is waiting for approval — it continues from the Inbox.",
+              conversationId,
+            });
+            return;
+          }
 
           // Persist the assistant turn (text for memory fallback, transcript for UI replay).
           // A successful run's reply is the last agent's answer; a failed or stopped run keeps

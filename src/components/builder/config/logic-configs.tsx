@@ -15,6 +15,7 @@ import type {
   MergeNodeData,
   NoopNodeData,
   SetNodeData,
+  ApprovalNodeData,
   StopNodeData,
   SwitchNodeData,
   TextSource,
@@ -475,6 +476,29 @@ export function NoopConfig({ data, onChange }: { data: NoopNodeData; onChange: (
       <NameField value={data.label} onChange={(label) => onChange({ label })} />
       <p className="text-[11px] text-muted-foreground">
         Does nothing and passes the text through unchanged. Handy as a placeholder while you design a flow.
+      </p>
+    </Section>
+  );
+}
+
+export function ApprovalConfig({ data, onChange }: { data: ApprovalNodeData; onChange: (patch: Partial<ApprovalNodeData>) => void }) {
+  return (
+    <Section title="Human approval">
+      <NameField value={data.label} onChange={(label) => onChange({ label })} />
+      <Field label="Question" hint="Shown in the Inbox. The run pauses here until someone approves or rejects it there, then continues down that output.">
+        {(id) => (
+          <Textarea
+            id={id}
+            rows={2}
+            maxLength={1000}
+            value={data.message}
+            onChange={(e) => onChange({ message: e.target.value })}
+            placeholder="Approve this step?"
+          />
+        )}
+      </Field>
+      <p className="text-[11px] text-muted-foreground">
+        Wire the Approved output to what should happen on a yes, and the Rejected output for a no. Leave one unwired to end the run there.
       </p>
     </Section>
   );

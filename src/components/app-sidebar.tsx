@@ -8,6 +8,7 @@ import {
   CloudIcon,
   FolderIcon,
   HistoryIcon,
+  InboxIcon,
   HomeIcon,
   LayoutGridIcon,
   CircleIcon,
@@ -18,6 +19,7 @@ import {
   SearchIcon,
   SettingsIcon,
   SparklesIcon,
+  WandSparklesIcon,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -44,6 +46,7 @@ import { cn } from "@/lib/utils";
 
 const MAIN: { href: string; label: string; icon: LucideIcon }[] = [
   { href: "/assistant", label: "Assistant", icon: SparklesIcon },
+  { href: "/build", label: "Build with AI", icon: WandSparklesIcon },
   { href: "/dashboard", label: "Overview", icon: HomeIcon },
   { href: "/personal", label: "Personal", icon: FolderIcon },
 ];
@@ -54,6 +57,7 @@ const FOOT: { href?: string; label: string; icon: LucideIcon; chevron?: boolean 
   { href: "/templates", label: "Templates", icon: LayoutGridIcon },
   { href: "/executions", label: "Executions", icon: HistoryIcon },
   { href: "/insights", label: "Insights", icon: ChartColumnIcon },
+  { href: "/inbox", label: "Inbox", icon: InboxIcon },
   { href: "/contact", label: "Help", icon: CircleHelpIcon, chevron: true },
   { href: "/settings", label: "Settings", icon: SettingsIcon },
 ];

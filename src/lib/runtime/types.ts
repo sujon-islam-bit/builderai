@@ -18,6 +18,9 @@ export interface RuntimeContext {
   toolFilter?: (toolId: string) => boolean;
   /** Admin panel cap on tool calls per run (the node's own setting can be lower). */
   maxToolCallsPerRun?: number;
+  /** Human approval resume: enter the graph at this node's chosen output
+   * instead of at Start (the run state comes from the pause snapshot). */
+  resume?: { nodeId: string; handle: string };
 }
 
 /** A canvas tool node resolved into something Claude can call. */

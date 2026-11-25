@@ -1,0 +1,242 @@
+import type Anthropic from "@anthropic-ai/sdk";
+import { z } from "zod";
+import { getAdminSettings } from "@/lib/admin/settings";
+import { DEFAULT_MODEL } from "@/lib/agents/models";
+import { chargeCredit, refundCredit, reserveCredit, type CreditReservation } from "@/lib/billing";
+import { createAgentFromSpec } from "@/lib/build-chat/create";
+import { buildChatSystemPrompt, buildChatTools } from "@/lib/build-chat/prompt";
+import { getByokClient } from "@/lib/byok";
+import { prisma } from "@/lib/prisma";
+import { describeRunError } from "@/lib/runtime/anthropic";
+import { getAiClient } from "@/lib/runtime/provider";
+import { getCurrentUser } from "@/lib/session";
+
+const HISTORY_MESSAGES = 30;
+const MAX_TOOL_ROUNDS = 6;
+
+const bodySchema = z.object({
+  chatId: z.string().min(1).nullish(),
+  message: z.string().trim().min(1, "Message is required").max(8_000),
+});
+
+function jsonError(status: number, error: string) {
+  return Response.json({ error }, { status });
+}
+
+type BuildEvent =
+  | { type: "chat"; chatId: string }
+  | { type: "text"; text: string }
+  | { type: "created"; agentId: string; name: string }
+  | { type: "done"; chatId: string }
+  | { type: "error"; message: string };
+
+/**
+ * POST /api/build-chat — the Build-with-AI conversation.
+ *
+ * Streams SSE events while the assistant talks and, when it decides to,
+ * creates real agents via the create_agent tool. One credit per user
+ * message (BYOK runs are free), refunded if the assistant never replies.
+ */
+export async function POST(request: Request) {
+  const user = await getCurrentUser();
+  if (!user) return jsonError(401, "Not signed in");
+
+  const body = bodySchema.safeParse(await request.json().catch(() => null));
+  if (!body.success) return jsonError(400, body.error.issues[0]?.message ?? "Invalid request");
+
+  const [userRow, adminSettings] = await Promise.all([
+    prisma.user.findUnique({ where: { id: user.id }, select: { role: true, suspended: true } }),
+    getAdminSettings(),
+  ]);
+  if (userRow?.suspended) return jsonError(403, "This account is suspended. Contact the workspace owner.");
+  const isStaff = userRow?.role === "owner" || userRow?.role === "support";
+  if (adminSettings.maintenanceMode && !isStaff) {
+    return jsonError(503, "BuilderAI is paused for maintenance. Try again soon.");
+  }
+
+  // Find or create the build chat, then save the user's message.
+  let chat = body.data.chatId
+    ? await prisma.builderChat.findFirst({ where: { id: body.data.chatId, userId: user.id } })
+    : null;
+  if (body.data.chatId && !chat) return jsonError(404, "Chat not found");
+  chat ??= await prisma.builderChat.create({
+    data: { userId: user.id, title: body.data.message.slice(0, 80) },
+  });
+  const chatId = chat.id;
+
+  const byokClient = await getByokClient(user.id);
+  let credit: CreditReservation | null = null;
+  if (!byokClient) {
+    const reserved = await reserveCredit(user.id);
+    if (!reserved.ok) return jsonError(402, reserved.error);
+    credit = reserved.reservation;
+  }
+
+  await prisma.builderMessage.create({ data: { chatId, role: "user", content: body.data.message } });
+  const previous = await prisma.builderMessage.findMany({
+    where: { chatId },
+    orderBy: { createdAt: "desc" },
+    take: HISTORY_MESSAGES,
+  });
+  const history: Anthropic.Beta.BetaMessageParam[] = previous
+    .reverse()
+    .map((m) => ({ role: m.role, content: m.content }));
+
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      let closed = false;
+      const send = (event: BuildEvent) => {
+        if (closed) return;
+        try {
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+        } catch {
+          closed = true;
+        }
+      };
+      let settled = false;
+      try {
+        send({ type: "chat", chatId });
+        const client = byokClient ?? (await getAiClient());
+        const agents = await prisma.agent.findMany({
+          where: { userId: user.id },
+          select: { name: true },
+          orderBy: { createdAt: "asc" },
+          take: 50,
+        });
+        const system = buildChatSystemPrompt(agents);
+        const tools = buildChatTools();
+        const messages: Anthropic.Beta.BetaMessageParam[] = [...history];
+
+        let replyText = "";
+        let createdAgentId: string | null = null;
+        let anyToolCalled = false;
+        // Small models sometimes describe the agent instead of calling the
+        // tool. If the user clearly asked to build and no tool was called,
+        // nudge once and let the model actually do it.
+        const looksLikeBuild = /(build|create|make|banao|banaw|বানা|তৈরি)/i.test(body.data.message);
+        let nudged = false;
+
+        for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+          const response = await client.beta.messages.create({
+            model: DEFAULT_MODEL,
+            max_tokens: 2048,
+            system,
+            messages,
+            tools: tools as unknown as Anthropic.Beta.BetaTool[],
+          });
+          const text = response.content
+            .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text")
+            .map((b) => b.text)
+            .join("\n")
+            .trim();
+          if (text) {
+            replyText = replyText ? `${replyText}\n\n${text}` : text;
+            send({ type: "text", text });
+          }
+          const toolUses = response.content.filter(
+            (b): b is Anthropic.Beta.BetaToolUseBlock => b.type === "tool_use",
+          );
+          if (toolUses.length === 0) {
+            if (!nudged && !anyToolCalled && looksLikeBuild) {
+              nudged = true;
+              messages.push({ role: "assistant", content: response.content });
+              messages.push({
+                role: "user",
+                content:
+                  "[System note: the user asked you to build an agent, but you have not called create_agent yet. Text alone creates nothing. Call create_agent now to actually create it, then confirm briefly.]",
+              });
+              continue;
+            }
+            break;
+          }
+          anyToolCalled = true;
+
+          messages.push({ role: "assistant", content: response.content });
+          const results: Anthropic.Beta.BetaToolResultBlockParam[] = [];
+          for (const call of toolUses) {
+            if (call.name === "create_agent") {
+              const input = call.input as {
+                name: string;
+                description: string;
+                system_prompt: string;
+                tools: string[];
+                welcome_message?: string;
+              };
+              const created = await createAgentFromSpec(user.id, {
+                name: input.name ?? "Untitled agent",
+                description: input.description ?? "",
+                systemPrompt: input.system_prompt ?? "",
+                tools: Array.isArray(input.tools) ? input.tools : [],
+                welcomeMessage: input.welcome_message,
+              });
+              if (created.ok) {
+                createdAgentId = created.id;
+                send({ type: "created", agentId: created.id, name: created.name });
+                results.push({
+                  type: "tool_result",
+                  tool_use_id: call.id,
+                  content: `Agent created: "${created.name}" (id ${created.id}). It is now in the user's agent list.`,
+                });
+              } else {
+                results.push({
+                  type: "tool_result",
+                  tool_use_id: call.id,
+                  is_error: true,
+                  content: `FAILED — the agent was NOT created. Reason: ${created.error} Tell the user this reason plainly and what they can do about it. Do NOT claim the agent was built.`,
+                });
+              }
+            } else if (call.name === "list_my_agents") {
+              const mine = await prisma.agent.findMany({
+                where: { userId: user.id },
+                select: { name: true, description: true },
+                orderBy: { createdAt: "asc" },
+                take: 50,
+              });
+              results.push({
+                type: "tool_result",
+                tool_use_id: call.id,
+                content: mine.length
+                  ? mine.map((a) => `- ${a.name}: ${a.description || "(no description)"}`).join("\n")
+                  : "The user has no agents yet.",
+              });
+            } else {
+              results.push({ type: "tool_result", tool_use_id: call.id, is_error: true, content: "Unknown tool." });
+            }
+          }
+          messages.push({ role: "user", content: results });
+        }
+
+        const finalText = replyText.trim() || "Done — your agent is ready in your list.";
+        await prisma.builderMessage.create({
+          data: { chatId, role: "assistant", content: finalText, createdAgentId },
+        });
+        await prisma.builderChat.update({ where: { id: chatId }, data: { updatedAt: new Date() } });
+        if (credit) await chargeCredit(credit, chatId);
+        settled = true;
+        send({ type: "done", chatId });
+      } catch (error) {
+        console.error("[build-chat] failed", error);
+        send({ type: "error", message: describeRunError(error, 40) });
+      } finally {
+        if (!settled && credit) {
+          await refundCredit(credit).catch((e) => console.error("[build-chat] refund failed", e));
+        }
+        closed = true;
+        try {
+          controller.close();
+        } catch {
+          // already closed
+        }
+      }
+    },
+  });
+  return new Response(stream, {
+    headers: {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
+    },
+  });
+}

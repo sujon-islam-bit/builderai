@@ -34,6 +34,8 @@ export type RunEvent =
   | { type: "stopped"; reason: "user" | "timeout"; message: string }
   | { type: "done"; output: string; conversationId: string; messageId?: string }
   /** Final event of a workflow run (canvas Run button): no chat, just the result. */
-  | { type: "workflow_done"; runId: string; ok: boolean; output: string; creditsUsed: number };
+  | { type: "workflow_done"; runId: string; ok: boolean; output: string; creditsUsed: number }
+  /** The run paused at a Human Approval step and now waits in the Inbox. */
+  | { type: "approval_required"; nodeId: string; label: string; question: string };
 
 export type RunEventType = RunEvent["type"];

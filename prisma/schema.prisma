@@ -42,6 +42,8 @@ model User {
   /// When true (and a key is saved), this user's runs use their key and spend no credits.
   byokEnabled   Boolean        @default(false)
   triggers      AgentTrigger[]
+  approvals     ApprovalRequest[]
+  builderChats  BuilderChat[]
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
   sessions      Session[]
@@ -292,4 +294,80 @@ model AdminSetting {
   updatedAt DateTime @updatedAt
 
   @@map("admin_setting")
+}
+
+// ─── Human approval (customization phase) ───
+
+/// A run paused at a Human Approval step, waiting in the user's Inbox.
+/// Holds everything needed to resume the run after the decision: the graph,
+/// a snapshot of the run state, and the still-open credit reservation (the
+/// credit is settled only when the run finally finishes).
+model ApprovalRequest {
+  id             String    @id @default(cuid())
+  userId         String
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// The one Run row the whole (possibly multi-segment) run reports under.
+  runId          String
+  /// The agent, by id and name (the agent may be renamed or deleted later).
+  agentId        String?
+  agentName      String
+  /// Chat runs resume into this conversation; null for workflow/schedule runs.
+  conversationId String?
+  /// How the run started: "builder" | "assistant" | "workflow" | "schedule".
+  trigger        String
+  /// The approval step that paused the run, and the question it asks.
+  nodeId         String
+  nodeLabel      String
+  question       String    @db.Text
+  /// The text flowing through the run when it paused (shown in the Inbox).
+  previewText    String    @db.Text
+  /// The agent graph to resume with (frozen at pause time).
+  graph          Json
+  /// Run-state snapshot to resume from (input, text, vars, threads…).
+  state          Json
+  /// The open credit reservation to settle at the end; null when BYOK.
+  creditUsageId  String?
+  creditSource   String?
+  /// True when the first segment already saved an assistant reply in the chat.
+  hadReply       Boolean   @default(false)
+  /// "pending" | "approved" | "rejected" | "cancelled"
+  status         String    @default("pending")
+  decidedAt      DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([userId, status])
+  @@index([runId])
+  @@map("approval_request")
+}
+
+// ─── Build with AI chat (customization phase) ───
+
+/// A "Build with AI" conversation: the user describes an agent in plain
+/// words and the assistant creates real agents from the chat.
+model BuilderChat {
+  id        String          @id @default(cuid())
+  userId    String
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+  messages  BuilderMessage[]
+
+  @@index([userId, updatedAt])
+  @@map("builder_chat")
+}
+
+model BuilderMessage {
+  id             String      @id @default(cuid())
+  chatId         String
+  chat           BuilderChat @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  role           MessageRole
+  content        String      @db.Text
+  /// Set on an assistant message that created an agent from this chat.
+  createdAgentId String?
+  createdAt      DateTime    @default(now())
+
+  @@index([chatId, createdAt])
+  @@map("builder_message")
 }
