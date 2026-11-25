@@ -17,7 +17,7 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { WorkflowPreview } from "@/components/assistant/workflow-preview";
+
 import { LineCue } from "@/components/line-cue";
 import { ChatMessage } from "@/components/chat/chat-message";
 import { useAgentChat } from "@/components/chat/use-agent-chat";
@@ -264,16 +264,9 @@ function Ready({
             </div>
           </div>
         )}
-        <aside
-          className={cn(
-            "min-h-0 shrink-0 overflow-hidden transition-[height,width,opacity] duration-500 ease-out motion-reduce:transition-none",
-            empty
-              ? "h-0 w-full border-transparent opacity-0 lg:w-0"
-              : "h-[42%] w-full border-t opacity-100 lg:h-auto lg:w-[min(46%,640px)] lg:border-t-0 lg:border-l",
-          )}
-        >
-          {!empty && <WorkflowPreview name={agent.name} graph={agent.graph} href={`/agents/${agent.id}`} />}
-        </aside>
+        {/* The read-only canvas preview beside/under the chat was removed
+            2026-11-25 on Sujon's call: the chat stays clean like n8n's —
+            the builder is one tap away via the composer's canvas link. */}
       </div>
     </Shell>
   );
