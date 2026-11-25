@@ -2,6 +2,7 @@ import type { Edge, Node, XYPosition } from "@xyflow/react";
 import {
   agentGraphSchema,
   type AgentGraph,
+  type AggregateNodeData,
   type AgentNodeData,
   type ApprovalNodeData,
   type CodeNodeData,
@@ -11,6 +12,7 @@ import {
   type GmailNodeData,
   type GraphSettings,
   type IfNodeData,
+  type InfoExtractorNodeData,
   type LoopNodeData,
   type MergeNodeData,
   type NodeKind,
@@ -19,7 +21,9 @@ import {
   type SetNodeData,
   type StartNodeData,
   type StopNodeData,
+  type SummarizerNodeData,
   type SwitchNodeData,
+  type TextClassifierNodeData,
   type ToolNodeData,
   type WaitNodeData,
   type WebhookNodeData,
@@ -43,6 +47,10 @@ export type NoopFlowNode = Node<NoopNodeData, "noop">;
 export type StopFlowNode = Node<StopNodeData, "stop">;
 export type ApprovalFlowNode = Node<ApprovalNodeData, "approval">;
 export type GmailFlowNode = Node<GmailNodeData, "gmail">;
+export type ClassifierFlowNode = Node<TextClassifierNodeData, "classifier">;
+export type ExtractorFlowNode = Node<InfoExtractorNodeData, "extractor">;
+export type SummarizerFlowNode = Node<SummarizerNodeData, "summarizer">;
+export type AggregateFlowNode = Node<AggregateNodeData, "aggregate">;
 export type WebhookFlowNode = Node<WebhookNodeData, "webhook">;
 export type FormFlowNode = Node<FormNodeData, "form">;
 export type FlowNode =
@@ -64,7 +72,11 @@ export type FlowNode =
   | ApprovalFlowNode
   | GmailFlowNode
   | WebhookFlowNode
-  | FormFlowNode;
+  | FormFlowNode
+  | ClassifierFlowNode
+  | ExtractorFlowNode
+  | SummarizerFlowNode
+  | AggregateFlowNode;
 export type FlowEdge = Edge;
 /** Drag-and-drop payload from the palette. */
 export const DND_MIME = "application/x-builderai-node";
@@ -142,6 +154,10 @@ const NODE_SIZE: Record<NodeKind, { width: number; height: number }> = {
   gmail: { width: 224, height: 130 },
   webhook: { width: 224, height: 130 },
   form: { width: 224, height: 130 },
+  classifier: { width: 224, height: 150 },
+  extractor: { width: 224, height: 130 },
+  summarizer: { width: 224, height: 130 },
+  aggregate: { width: 224, height: 130 },
 };
 
 /**

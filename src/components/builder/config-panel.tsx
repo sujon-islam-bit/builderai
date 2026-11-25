@@ -6,6 +6,7 @@ import type { GraphSettings } from "@/lib/agents/schema";
 import { HANDLES } from "@/lib/agents/schema";
 import type { GraphIssue } from "@/lib/agents/validate";
 import { AgentConfig } from "./config/agent-config";
+import { AggregateConfig, ClassifierConfig, ExtractorConfig, SummarizerConfig } from "./config/ai-configs";
 import { FormConfig } from "./config/form-config";
 import { GmailConfig } from "./config/gmail-config";
 import { WebhookConfig } from "./config/webhook-config";
@@ -149,6 +150,26 @@ export function ConfigPanel(props: ConfigPanelProps) {
       break;
     case "form":
       body = <FormConfig agentId={props.agentId} nodeId={selected.id} data={selected.data} onChange={update} />;
+      break;
+    case "classifier":
+      body = (
+        <ClassifierConfig
+          data={selected.data}
+          onChange={update}
+          onCategoryRemoved={(categoryId) =>
+            props.onRemoveEdges((e) => e.source === selected.id && e.sourceHandle === categoryId)
+          }
+        />
+      );
+      break;
+    case "extractor":
+      body = <ExtractorConfig data={selected.data} onChange={update} />;
+      break;
+    case "summarizer":
+      body = <SummarizerConfig data={selected.data} onChange={update} />;
+      break;
+    case "aggregate":
+      body = <AggregateConfig data={selected.data} onChange={update} />;
       break;
   }
 

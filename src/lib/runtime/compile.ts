@@ -6,7 +6,9 @@ import { HANDLES } from "@/lib/agents/schema";
 import { edgesFrom, nodeById, toolsForAgent } from "@/lib/agents/validate";
 import { resolveTool } from "@/lib/tools/server";
 import { createAgentNode } from "./nodes/agent-node";
+import { createClassifierNode, createExtractorNode, createSummarizerNode } from "./nodes/ai-nodes";
 import {
+  createAggregateNode,
   createApprovalNode,
   createCodeNode,
   createDatetimeNode,
@@ -56,7 +58,12 @@ export function compileAgentGraph(graph: AgentGraph, ctx: RuntimeContext) {
       case "if":
       case "switch":
       case "loop":
+      case "classifier":
         return `branch__${id}`;
+      case "extractor":
+      case "summarizer":
+      case "aggregate":
+        return `ai__${id}`;
       case "set":
       case "code":
       case "wait":
@@ -122,6 +129,8 @@ export function compileAgentGraph(graph: AgentGraph, ctx: RuntimeContext) {
             ? [HANDLES.loopBody, HANDLES.loopDone]
             : node.type === "router"
               ? [...node.data.routes.map((r) => r.id), HANDLES.defaultRoute]
+              : node.type === "classifier"
+                ? [...node.data.categories.map((c) => c.id), HANDLES.other]
               : isResumedGmail
                 ? [HANDLES.approved]
                 : [HANDLES.out];
@@ -209,6 +218,24 @@ export function compileAgentGraph(graph: AgentGraph, ctx: RuntimeContext) {
       );
     }
 
+    if (node.type === "classifier") {
+      const key = `branch__${node.id}`;
+      const handleIds = [...node.data.categories.map((c) => c.id), HANDLES.other];
+      const pathMap = Object.fromEntries(
+        handleIds.map((h) => [
+          h,
+          // "Discard" on no match ends the run; "Other" follows its wire (or ends, unwired).
+          h === HANDLES.other && node.data.whenNoMatch === "discard" ? END : targetOf(node.id, h),
+        ]),
+      );
+      builder.addNode(key, createClassifierNode({ nodeId: node.id, data: node.data, ctx }));
+      builder.addConditionalEdges(
+        key,
+        (state: RunStateType) => state.branchChoice[node.id] ?? HANDLES.other,
+        pathMap,
+      );
+    }
+
     if (node.type === "loop") {
       const key = `branch__${node.id}`;
       builder.addNode(key, createLoopNode({ nodeId: node.id, data: node.data }));
@@ -230,6 +257,18 @@ export function compileAgentGraph(graph: AgentGraph, ctx: RuntimeContext) {
               : node.type === "datetime"
                 ? createDatetimeNode({ nodeId: node.id, data: node.data })
                 : createPassThroughNode(node.type, { nodeId: node.id, label: node.data.label });
+      builder.addNode(key, factory);
+      builder.addEdge(key, targetOf(node.id, HANDLES.out));
+    }
+
+    if (node.type === "extractor" || node.type === "summarizer" || node.type === "aggregate") {
+      const key = `ai__${node.id}`;
+      const factory =
+        node.type === "extractor"
+          ? createExtractorNode({ nodeId: node.id, data: node.data, ctx })
+          : node.type === "summarizer"
+            ? createSummarizerNode({ nodeId: node.id, data: node.data, ctx })
+            : createAggregateNode({ nodeId: node.id, data: node.data });
       builder.addNode(key, factory);
       builder.addEdge(key, targetOf(node.id, HANDLES.out));
     }

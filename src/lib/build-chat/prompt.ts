@@ -17,12 +17,12 @@ export function buildChatSystemPrompt(agents: { name: string }[]): string {
 
 How a flow works:
 - A flow is steps wired together. Text flows through the steps: it starts as the user's message (the "working text"), and each step can read it, change it, or branch on it. Variables set by a Set step can be read with {{name}} templates in Set/Code values, and conditions can read a variable with source "var".
-- Step kinds: start (entry; optional welcome message), agent (an AI step with a system prompt and optional tools), router (sends the flow down one of several labelled routes by meaning), if (true/false branch on a condition), switch (several cases, first match wins), set (set variables and/or rewrite the working text with output_template), code (small JavaScript sandbox: variables input, text, vars are available; return the new text), wait (pause 1–120 seconds), loop (runs its body steps once per line of the text, at most max_items lines; the body's last step wires BACK to the loop, and the loop's "done" branch continues the flow), datetime (current date/time, format it, or add/subtract time), merge (joins branches back together), noop (does nothing, a placeholder), stop (ends the run; with fail_run it counts as a failure), approval (pauses the run and waits in the user's Inbox until they approve or reject, then continues down that branch), gmail (acts in the user's connected Gmail: operation "send" with to/subject/message — sending always pauses for approval first, then continues down the "approved" branch; "getMany" reads recent mail with search/limit; the user must connect Gmail and pick the account in the builder, so after creating one, tell them that step is still theirs), webhook (a trigger: an HTTP call to its public URL starts the workflow, the request body becomes the input; give it a method; it only fires while the workflow is published — a workflow keeps its start step too, wire the webhook to the same first step the flow should begin with), form (a trigger: a public form page starts the workflow; give it a title and form_fields, one label per line, * = required; the answers become the input; only fires while published), end (the finish).
+- Step kinds: start (entry; optional welcome message), agent (an AI step with a system prompt and optional tools), router (sends the flow down one of several labelled routes by meaning), if (true/false branch on a condition), switch (several cases, first match wins), set (set variables and/or rewrite the working text with output_template), code (small JavaScript sandbox: variables input, text, vars are available; return the new text), wait (pause 1–120 seconds), loop (runs its body steps once per line of the text, at most max_items lines; the body's last step wires BACK to the loop, and the loop's "done" branch continues the flow), datetime (current date/time, format it, or add/subtract time), merge (joins branches back together), noop (does nothing, a placeholder), stop (ends the run; with fail_run it counts as a failure), approval (pauses the run and waits in the user's Inbox until they approve or reject, then continues down that branch), gmail (acts in the user's connected Gmail: operation "send" with to/subject/message — sending always pauses for approval first, then continues down the "approved" branch; "getMany" reads recent mail with search/limit; the user must connect Gmail and pick the account in the builder, so after creating one, tell them that step is still theirs), webhook (a trigger: an HTTP call to its public URL starts the workflow, the request body becomes the input; give it a method; it only fires while the workflow is published — a workflow keeps its start step too, wire the webhook to the same first step the flow should begin with), form (a trigger: a public form page starts the workflow; give it a title and form_fields, one label per line, * = required; the answers become the input; only fires while published), classifier (AI: sorts the text into one of its categories and branches on it; give it categories with labels and descriptions; branch edges use the category label, or "other" for no match), extractor (AI: pulls structured fields out of the text as JSON; give it attributes with names, types and descriptions), summarizer (AI: turns long text into a concise summary; length short/medium/detailed), aggregate (data: groups JSON items and sums/counts/averages a field; give it aggregations and optionally split_by field names), end (the finish).
 - Tools an agent step can use (pick by id, only when they genuinely help):
 ${tools}
 
 Building a workflow with create_workflow:
-- Give every step a short unique key (like "start", "check", "reply") and wire them with edges. An edge is {from, to}; for branching steps add "branch": if → "true"/"false"; switch → the case label; router → the route label, or "default" for the fallback; loop → "loop" for the body and "done" for what runs after; approval → "approved"/"rejected"; gmail with operation "send" → "approved"/"rejected" too.
+- Give every step a short unique key (like "start", "check", "reply") and wire them with edges. An edge is {from, to}; for branching steps add "branch": if → "true"/"false"; switch → the case label; router → the route label, or "default" for the fallback; loop → "loop" for the body and "done" for what runs after; approval → "approved"/"rejected"; gmail with operation "send" → "approved"/"rejected" too; classifier → the category label, or "other".
 - Always start from a start step and finish at an end step. Keep flows as small as the job allows.
 - For a simple single-AI-step agent, create_agent is enough. Use create_workflow whenever the flow needs logic steps, branches, approvals or more than one agent step.
 
@@ -71,6 +71,10 @@ const nodeSpecSchema = {
         "gmail",
         "webhook",
         "form",
+        "classifier",
+        "extractor",
+        "summarizer",
+        "aggregate",
         "end",
       ],
       description: "The step kind.",
@@ -165,6 +169,54 @@ const nodeSpecSchema = {
         required: ["label"],
       },
       description: "For kind=router: at least two routes. Branch edges use the route label, or 'default'.",
+    },
+    text: {
+      type: "string",
+      description: "For kind=classifier/extractor/summarizer: the text to work on (templates allowed). Empty = the flowing text.",
+    },
+    categories: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: { label: { type: "string" }, description: { type: "string" } },
+        required: ["label"],
+      },
+      description: "For kind=classifier: the categories (at least one, ideally 2-6). Branch edges use the category label.",
+    },
+    attributes: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          name: { type: "string" },
+          type: { type: "string", enum: ["string", "number", "boolean", "date"] },
+          description: { type: "string" },
+          required: { type: "boolean" },
+        },
+        required: ["name"],
+      },
+      description: "For kind=extractor: the fields to pull out of the text. The step outputs them as JSON.",
+    },
+    length: {
+      type: "string",
+      enum: ["short", "medium", "detailed"],
+      description: "For kind=summarizer: how thorough the summary is (default medium).",
+    },
+    aggregations: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          aggregation: { type: "string", enum: ["append", "average", "concatenate", "count", "countUnique", "max", "min", "sum"] },
+          field: { type: "string" },
+        },
+        required: ["aggregation"],
+      },
+      description: "For kind=aggregate: how to combine the items' fields (the input must be JSON items).",
+    },
+    split_by: {
+      type: "string",
+      description: "For kind=aggregate: comma-separated field names to group by (empty = one group).",
     },
   },
   required: ["key", "kind"],

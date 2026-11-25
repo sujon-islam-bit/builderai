@@ -27,6 +27,10 @@ export const NODE_ACCENTS: Record<NodeKind, { tile: string; ring: string; label:
   gmail: { tile: "bg-red-500/12 text-red-600 dark:text-red-400", ring: "border-red-500/40", label: "Gmail", plain: "text-red-600 dark:text-red-400" },
   webhook: { tile: "bg-fuchsia-500/12 text-fuchsia-600 dark:text-fuchsia-400", ring: "border-fuchsia-500/40", label: "Webhook", plain: "text-fuchsia-600 dark:text-fuchsia-400" },
   form: { tile: "bg-blue-500/12 text-blue-600 dark:text-blue-400", ring: "border-blue-500/40", label: "Form", plain: "text-blue-600 dark:text-blue-400" },
+  classifier: { tile: "bg-purple-500/12 text-purple-600 dark:text-purple-400", ring: "border-purple-500/40", label: "Text Classifier", plain: "text-purple-600 dark:text-purple-400" },
+  extractor: { tile: "bg-emerald-600/12 text-emerald-700 dark:text-emerald-400", ring: "border-emerald-600/40", label: "Information Extractor", plain: "text-emerald-700 dark:text-emerald-400" },
+  summarizer: { tile: "bg-amber-500/12 text-amber-700 dark:text-amber-400", ring: "border-amber-500/40", label: "Summarize Text", plain: "text-amber-700 dark:text-amber-400" },
+  aggregate: { tile: "bg-stone-500/15 text-stone-600 dark:text-stone-300", ring: "border-stone-500/40", label: "Summarize", plain: "text-stone-600 dark:text-stone-300" },
 };
 
 interface BaseNodeProps {

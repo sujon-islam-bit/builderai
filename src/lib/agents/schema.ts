@@ -32,6 +32,8 @@ export const HANDLES = {
   approved: "approved",
   /** Approval node: the run was rejected in the Inbox */
   rejected: "rejected",
+  /** Text Classifier: no category matched and the 'Other' branch is on */
+  other: "other",
 } as const;
 
 const label = z.string().trim().min(1, "Label is required").max(80);
@@ -284,6 +286,103 @@ export const gmailNodeDataSchema = z.object({
   search: z.string().max(500).default(""),
 });
 
+/* — AI utility blocks + data Summarize (n8n clone, item 2, 2026-11-25) —
+   Studied click-by-click in n8n (see the goal workspace study file). The
+   Classifier and Extractor call the workspace model with a structured-JSON
+   contract, like the Router does; the model is built into the node (n8n
+   attaches a separate model sub-node — ours keeps the same fields and
+   behaviour without the extra wiring). Summarize (data) is pure data
+   work over JSON items, no model call. */
+
+export const classifierCategorySchema = z.object({
+  id: z.string().regex(/^[a-z0-9_-]{1,40}$/),
+  label: z.string().trim().min(1).max(60),
+  description: z.string().max(500).default(""),
+});
+export type ClassifierCategory = z.infer<typeof classifierCategorySchema>;
+
+export const textClassifierNodeDataSchema = z.object({
+  ...noteFields,
+  label,
+  model: z.string().min(1),
+  source: textSourceSchema.default("text"),
+  varName: z.string().max(60).default(""),
+  /** Optional template for the text to classify; empty = the source text */
+  text: z.string().max(8000).default(""),
+  categories: z.array(classifierCategorySchema).min(1).max(12),
+  allowMultiple: z.boolean().default(false),
+  /** discard: an unmatched text ends the run; other: it takes the Other branch */
+  whenNoMatch: z.enum(["discard", "other"]).default("discard"),
+  includeConfidence: z.boolean().default(false),
+  systemPromptTemplate: z.string().max(4000).default(""),
+  autoFix: z.boolean().default(true),
+});
+export type TextClassifierNodeData = z.infer<typeof textClassifierNodeDataSchema>;
+
+export const extractorAttributeSchema = z.object({
+  name: z
+    .string()
+    .regex(/^[a-zA-Z_][a-zA-Z0-9_]*$/, "Start with a letter or _, then letters, numbers or _")
+    .max(60),
+  type: z.enum(["string", "number", "boolean", "date"]).default("string"),
+  description: z.string().max(500).default(""),
+  required: z.boolean().default(false),
+});
+export type ExtractorAttribute = z.infer<typeof extractorAttributeSchema>;
+
+export const infoExtractorNodeDataSchema = z.object({
+  ...noteFields,
+  label,
+  model: z.string().min(1),
+  source: textSourceSchema.default("text"),
+  varName: z.string().max(60).default(""),
+  text: z.string().max(8000).default(""),
+  schemaType: z.enum(["descriptions", "jsonExample", "jsonSchema"]).default("descriptions"),
+  attributes: z.array(extractorAttributeSchema).max(20).default([]),
+  exampleJson: z.string().max(8000).default(""),
+  jsonSchemaText: z.string().max(8000).default(""),
+  systemPromptTemplate: z.string().max(4000).default(""),
+});
+export type InfoExtractorNodeData = z.infer<typeof infoExtractorNodeDataSchema>;
+
+export const summarizerNodeDataSchema = z.object({
+  ...noteFields,
+  label,
+  model: z.string().min(1),
+  source: textSourceSchema.default("text"),
+  varName: z.string().max(60).default(""),
+  text: z.string().max(8000).default(""),
+  /** How thorough the summary should be */
+  length: z.enum(["short", "medium", "detailed"]).default("medium"),
+  /** Extra guidance for the summarizer (tone, focus, language) */
+  instructions: z.string().max(2000).default(""),
+});
+export type SummarizerNodeData = z.infer<typeof summarizerNodeDataSchema>;
+
+export const AGGREGATIONS = ["append", "average", "concatenate", "count", "countUnique", "max", "min", "sum"] as const;
+export type Aggregation = (typeof AGGREGATIONS)[number];
+
+export const aggregateFieldSchema = z.object({
+  aggregation: z.enum(AGGREGATIONS).default("count"),
+  field: z.string().max(120).default(""),
+  includeEmpty: z.boolean().default(false),
+});
+export type AggregateField = z.infer<typeof aggregateFieldSchema>;
+
+export const aggregateNodeDataSchema = z.object({
+  ...noteFields,
+  label,
+  source: textSourceSchema.default("text"),
+  varName: z.string().max(60).default(""),
+  fields: z.array(aggregateFieldSchema).min(1).max(10),
+  /** Comma-separated field names to group by; empty = one single group */
+  splitBy: z.string().max(300).default(""),
+  outputFormat: z.enum(["separate", "single"]).default("separate"),
+  ignoreInvalid: z.boolean().default(false),
+  disableDotNotation: z.boolean().default(false),
+});
+export type AggregateNodeData = z.infer<typeof aggregateNodeDataSchema>;
+
 const nodeBase = { id: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/, "Invalid node id"), position };
 
 export const graphNodeSchema = z.discriminatedUnion("type", [
@@ -306,6 +405,10 @@ export const graphNodeSchema = z.discriminatedUnion("type", [
   z.object({ ...nodeBase, type: z.literal("gmail"), data: gmailNodeDataSchema }),
   z.object({ ...nodeBase, type: z.literal("webhook"), data: webhookNodeDataSchema }),
   z.object({ ...nodeBase, type: z.literal("form"), data: formNodeDataSchema }),
+  z.object({ ...nodeBase, type: z.literal("classifier"), data: textClassifierNodeDataSchema }),
+  z.object({ ...nodeBase, type: z.literal("extractor"), data: infoExtractorNodeDataSchema }),
+  z.object({ ...nodeBase, type: z.literal("summarizer"), data: summarizerNodeDataSchema }),
+  z.object({ ...nodeBase, type: z.literal("aggregate"), data: aggregateNodeDataSchema }),
 ]);
 
 export const graphEdgeSchema = z.object({
@@ -376,6 +479,10 @@ export type NodeDataByKind = {
   gmail: GmailNodeData;
   webhook: WebhookNodeData;
   form: FormNodeData;
+  classifier: TextClassifierNodeData;
+  extractor: InfoExtractorNodeData;
+  summarizer: SummarizerNodeData;
+  aggregate: AggregateNodeData;
 };
 
 /**

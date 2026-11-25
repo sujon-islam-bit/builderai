@@ -4,6 +4,7 @@ import { createContext, Script } from "node:vm";
 import type { LangGraphRunnableConfig } from "@langchain/langgraph";
 import {
   HANDLES,
+  type AggregateNodeData,
   type ApprovalNodeData,
   type CodeNodeData,
   type ConditionOperator,
@@ -409,5 +410,111 @@ export function createApprovalNode(spec: { nodeId: string; data: ApprovalNodeDat
     emit({ type: "approval_required", nodeId, label: data.label, question });
     emit({ type: "node_end", nodeId });
     return { approval: { nodeId, label: data.label, question } };
+  };
+}
+
+/* — Summarize (data): group JSON items and aggregate fields, n8n-style — */
+
+function fieldValue(item: Record<string, unknown>, field: string, dotNotation: boolean): unknown {
+  if (!field) return undefined;
+  if (!dotNotation || !field.includes(".")) return item[field];
+  let current: unknown = item;
+  for (const part of field.split(".")) {
+    if (current && typeof current === "object") current = (current as Record<string, unknown>)[part];
+    else return undefined;
+  }
+  return current;
+}
+
+function aggregateValues(values: unknown[], aggregation: AggregateNodeData["fields"][number]["aggregation"]): unknown {
+  switch (aggregation) {
+    case "count":
+      return values.length;
+    case "countUnique":
+      return new Set(values.map((v) => JSON.stringify(v))).size;
+    case "append":
+      return values;
+    case "concatenate":
+      return values.map((v) => String(v)).join(", ");
+    case "sum":
+    case "average":
+    case "max":
+    case "min": {
+      const nums = values.map((v) => Number(v)).filter((n) => Number.isFinite(n));
+      if (nums.length === 0) return null;
+      if (aggregation === "sum") return nums.reduce((a, b) => a + b, 0);
+      if (aggregation === "average") return nums.reduce((a, b) => a + b, 0) / nums.length;
+      if (aggregation === "max") return Math.max(...nums);
+      return Math.min(...nums);
+    }
+  }
+}
+
+export function summarizeItems(
+  items: Record<string, unknown>[],
+  data: AggregateNodeData,
+): Record<string, unknown>[] {
+  const splitFields = data.splitBy.split(",").map((f) => f.trim()).filter(Boolean);
+  const groups = new Map<string, { keys: Record<string, unknown>; rows: Record<string, unknown>[] }>();
+  for (const item of items) {
+    const keys: Record<string, unknown> = {};
+    let valid = true;
+    for (const f of splitFields) {
+      const v = fieldValue(item, f, !data.disableDotNotation);
+      if (v === undefined || v === null || v === "") valid = false;
+      keys[f] = v ?? null;
+    }
+    if (!valid && data.ignoreInvalid) continue;
+    const groupKey = splitFields.length ? splitFields.map((f) => JSON.stringify(keys[f])).join("|") : "__all__";
+    const group = groups.get(groupKey) ?? { keys, rows: [] };
+    group.rows.push(item);
+    groups.set(groupKey, group);
+  }
+
+  const out: Record<string, unknown>[] = [];
+  for (const group of groups.values()) {
+    const row: Record<string, unknown> = { ...group.keys };
+    const seen = new Map<string, number>();
+    for (const spec of data.fields) {
+      const values = group.rows
+        .map((r) => fieldValue(r, spec.field, !data.disableDotNotation))
+        .filter((v) => spec.includeEmpty || (v !== undefined && v !== null && v !== ""));
+      // Count with no field counts the items themselves.
+      const value = spec.aggregation === "count" && !spec.field ? group.rows.length : aggregateValues(values, spec.aggregation);
+      const baseKey = spec.field || "count";
+      const seenCount = (seen.get(baseKey) ?? 0) + 1;
+      seen.set(baseKey, seenCount);
+      row[seenCount > 1 ? `${baseKey}_${spec.aggregation}` : baseKey] = value;
+    }
+    out.push(row);
+  }
+  return out;
+}
+
+export function createAggregateNode(spec: { nodeId: string; data: AggregateNodeData }) {
+  const { nodeId, data } = spec;
+  return async (state: RunStateType, config: LangGraphRunnableConfig): Promise<RunStateUpdate> => {
+    const emit = emitter(config);
+    emit({ type: "node_start", nodeId, nodeType: "aggregate", label: data.label });
+    const raw = sourceText(state, data.source, data.varName).trim();
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      throw new Error(`Summarize step "${data.label}" needs its input to be JSON items (a list like [{"cost": 5}, {"cost": 3}]). Connect a step that outputs JSON, or put JSON in the input.`);
+    }
+    const items: Record<string, unknown>[] = Array.isArray(parsed)
+      ? parsed.filter((x): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x))
+      : parsed && typeof parsed === "object"
+        ? [parsed as Record<string, unknown>]
+        : [];
+    if (items.length === 0) {
+      throw new Error(`Summarize step "${data.label}" found no items in its input.`);
+    }
+    const rows = summarizeItems(items, data);
+    const output =
+      data.outputFormat === "single" ? JSON.stringify(rows.length === 1 ? rows[0] : Object.assign({}, ...rows)) : JSON.stringify(rows);
+    emit({ type: "node_end", nodeId });
+    return { outputs: { [nodeId]: output }, text: output, lastOutput: output };
   };
 }

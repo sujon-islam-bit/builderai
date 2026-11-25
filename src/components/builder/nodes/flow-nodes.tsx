@@ -2,6 +2,7 @@
 
 import { Handle, type NodeProps, Position, useUpdateNodeInternals } from "@xyflow/react";
 import {
+  AlignLeftIcon,
   ArrowLeftRightIcon,
   BotIcon,
   BrainIcon,
@@ -16,9 +17,12 @@ import {
   OctagonXIcon,
   PlayIcon,
   RepeatIcon,
+  ScanTextIcon,
+  SigmaIcon,
   SlidersHorizontalIcon,
   SplitIcon,
   SquareIcon,
+  TagsIcon,
   TimerIcon,
   UserCheckIcon,
   WebhookIcon,
@@ -31,7 +35,10 @@ import { getToolCatalogEntry } from "@/lib/tools/catalog";
 import { cn } from "@/lib/utils";
 import type {
   AgentFlowNode,
+  AggregateFlowNode,
   ApprovalFlowNode,
+  ClassifierFlowNode,
+  ExtractorFlowNode,
   FormFlowNode,
   GmailFlowNode,
   CodeFlowNode,
@@ -45,6 +52,7 @@ import type {
   SetFlowNode,
   StartFlowNode,
   StopFlowNode,
+  SummarizerFlowNode,
   SwitchFlowNode,
   ToolFlowNode,
   WaitFlowNode,
@@ -442,6 +450,55 @@ export const StopNode = memo(function StopNode({ id, data, selected }: NodeProps
   );
 });
 
+
+/* — AI utility blocks + data Summarize (item 2) — */
+
+export const ClassifierNode = memo(function ClassifierNode({ id, data, selected }: NodeProps<ClassifierFlowNode>) {
+  const updateNodeInternals = useUpdateNodeInternals();
+  const catKey = data.categories.map((c) => c.id).join("|") + (data.whenNoMatch === "other" ? "|other" : "");
+  useEffect(() => updateNodeInternals(id), [id, catKey, updateNodeInternals]);
+
+  return (
+    <BaseNode id={id} kind="classifier" icon={TagsIcon} title={data.label} subtitle="Classify" selected={selected} variant="icon">
+      <Handle type="target" position={Position.Left} id={HANDLES.in} />
+      <StackedHandles
+        rows={[
+          ...data.categories.map((c) => ({ id: c.id, label: c.label })),
+          ...(data.whenNoMatch === "other" ? [{ id: HANDLES.other, label: "Other", muted: true }] : []),
+        ]}
+        handleClassName="border-purple-500/70!"
+      />
+    </BaseNode>
+  );
+});
+
+export const ExtractorNode = memo(function ExtractorNode({ id, data, selected }: NodeProps<ExtractorFlowNode>) {
+  return (
+    <BaseNode id={id} kind="extractor" icon={ScanTextIcon} title={data.label} subtitle="Extract" selected={selected} variant="icon">
+      <Handle type="target" position={Position.Left} id={HANDLES.in} />
+      <Handle type="source" position={Position.Right} id={HANDLES.out} />
+    </BaseNode>
+  );
+});
+
+export const SummarizerNode = memo(function SummarizerNode({ id, data, selected }: NodeProps<SummarizerFlowNode>) {
+  return (
+    <BaseNode id={id} kind="summarizer" icon={AlignLeftIcon} title={data.label} subtitle="Summarize" selected={selected} variant="icon">
+      <Handle type="target" position={Position.Left} id={HANDLES.in} />
+      <Handle type="source" position={Position.Right} id={HANDLES.out} />
+    </BaseNode>
+  );
+});
+
+export const AggregateNode = memo(function AggregateNode({ id, data, selected }: NodeProps<AggregateFlowNode>) {
+  return (
+    <BaseNode id={id} kind="aggregate" icon={SigmaIcon} title={data.label} subtitle="Summarize" selected={selected} variant="icon">
+      <Handle type="target" position={Position.Left} id={HANDLES.in} />
+      <Handle type="source" position={Position.Right} id={HANDLES.out} />
+    </BaseNode>
+  );
+});
+
 export const nodeTypes = {
   start: StartNode,
   agent: AgentNode,
@@ -462,4 +519,8 @@ export const nodeTypes = {
   gmail: GmailNode,
   webhook: WebhookNode,
   form: FormNode,
+  classifier: ClassifierNode,
+  extractor: ExtractorNode,
+  summarizer: SummarizerNode,
+  aggregate: AggregateNode,
 };

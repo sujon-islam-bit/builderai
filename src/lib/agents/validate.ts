@@ -262,6 +262,34 @@ export function validateGraph(graph: AgentGraph): GraphIssue[] {
         }
         break;
       }
+      case "classifier": {
+        const catIds = node.data.categories.map((c) => c.id);
+        if (new Set(catIds).size !== catIds.length) {
+          issues.push({ level: "error", message: `Text Classifier "${node.data.label}" has duplicate category ids.`, nodeId: node.id });
+        }
+        const handles = [...catIds, ...(node.data.whenNoMatch === "other" ? [HANDLES.other] : [])];
+        for (const handle of handles) {
+          if (edgesFrom(graph, node.id, handle).length > 1) {
+            issues.push({
+              level: "error",
+              message: `Text Classifier "${node.data.label}" has more than one connection on a single category.`,
+              nodeId: node.id,
+            });
+          }
+        }
+        const unconnected = node.data.categories.filter((c) => edgesFrom(graph, node.id, c.id).length === 0).map((c) => c.label);
+        if (unconnected.length > 0) {
+          issues.push({
+            level: "warning",
+            message: `Categor${unconnected.length > 1 ? "ies" : "y"} ${unconnected.map((l) => `"${l}"`).join(", ")} on Text Classifier "${node.data.label}" ${unconnected.length > 1 ? "aren't" : "isn't"} connected and will end the run there.`,
+            nodeId: node.id,
+          });
+        }
+        break;
+      }
+      case "extractor":
+      case "summarizer":
+      case "aggregate":
       case "set":
       case "code":
       case "wait":

@@ -3,7 +3,11 @@ import "server-only";
 import { graphToJson } from "@/lib/agents/data";
 import {
   createNode,
+  defaultAggregateData,
   defaultAgentData,
+  defaultClassifierData,
+  defaultExtractorData,
+  defaultSummarizerData,
   defaultApprovalData,
   defaultCodeData,
   defaultFormData,
@@ -132,6 +136,13 @@ export interface WorkflowNodeSpec {
   /** Form trigger: page title + field labels, one per line (* = required) */
   title?: string;
   form_fields?: string;
+  /** AI utility blocks (classifier / extractor / summarizer / aggregate) */
+  text?: string;
+  categories?: { label: string; description?: string }[];
+  attributes?: { name: string; type?: string; description?: string; required?: boolean }[];
+  length?: string;
+  aggregations?: { aggregation: string; field?: string }[];
+  split_by?: string;
 }
 
 export interface WorkflowEdgeSpec {
@@ -184,6 +195,10 @@ const NODE_KINDS = [
   "gmail",
   "webhook",
   "form",
+  "classifier",
+  "extractor",
+  "summarizer",
+  "aggregate",
   "end",
 ] as const;
 
@@ -207,7 +222,7 @@ export function buildGraphFromSpec(
   if (!Array.isArray(spec.nodes) || spec.nodes.length === 0) {
     return { ok: false, error: "The workflow needs at least one step." };
   }
-  if (spec.nodes.length > 30) return { ok: false, error: "That workflow is too big — keep it to 30 steps or fewer." };
+  if (spec.nodes.length > 50) return { ok: false, error: "That workflow is too big for one build — keep it to 50 steps or fewer, then extend it with an edit." };
 
   // Unique, safe keys.
   const usedKeys = new Set<string>();
@@ -454,6 +469,90 @@ export function buildGraphFromSpec(
           }),
         });
         break;
+      case "classifier": {
+        const categories = (n.categories ?? []).slice(0, 12).map((c, i) => ({
+          id: `category_${i + 1}`,
+          label: (c.label || `Category ${i + 1}`).slice(0, 60),
+          description: (c.description ?? "").slice(0, 500),
+        }));
+        if (categories.length === 0) return { ok: false, error: `The Text Classifier step "${n.key}" needs at least one category.` };
+        const map = new Map<string, string>();
+        categories.forEach((c) => map.set(c.label.toLowerCase(), c.id));
+        branchIds.set(n.key, map);
+        nodes.push({
+          id: n.key,
+          type: "classifier",
+          position: pos,
+          data: defaultClassifierData({
+            label: (n.label || "Text Classifier").slice(0, 60),
+            source: pick(n.source, TEXT_SOURCES, "text"),
+            varName: (n.var_name ?? "").slice(0, 60),
+            text: (n.text ?? "").slice(0, 8_000),
+            categories,
+          }),
+        });
+        break;
+      }
+      case "extractor": {
+        const attributes = (n.attributes ?? [])
+          .filter((a) => /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(a.name ?? ""))
+          .slice(0, 20)
+          .map((a) => ({
+            name: a.name.slice(0, 60),
+            type: pick(a.type, ["string", "number", "boolean", "date"] as const, "string"),
+            description: (a.description ?? "").slice(0, 500),
+            required: a.required ?? false,
+          }));
+        if (attributes.length === 0) return { ok: false, error: `The Information Extractor step "${n.key}" needs at least one attribute.` };
+        nodes.push({
+          id: n.key,
+          type: "extractor",
+          position: pos,
+          data: defaultExtractorData({
+            label: (n.label || "Information Extractor").slice(0, 60),
+            source: pick(n.source, TEXT_SOURCES, "text"),
+            varName: (n.var_name ?? "").slice(0, 60),
+            text: (n.text ?? "").slice(0, 8_000),
+            attributes,
+          }),
+        });
+        break;
+      }
+      case "summarizer":
+        nodes.push({
+          id: n.key,
+          type: "summarizer",
+          position: pos,
+          data: defaultSummarizerData({
+            label: (n.label || "Summarize Text").slice(0, 60),
+            source: pick(n.source, TEXT_SOURCES, "text"),
+            varName: (n.var_name ?? "").slice(0, 60),
+            text: (n.text ?? "").slice(0, 8_000),
+            length: pick(n.length, ["short", "medium", "detailed"] as const, "medium"),
+            instructions: (n.instructions ?? "").slice(0, 2_000),
+          }),
+        });
+        break;
+      case "aggregate": {
+        const fields = (n.aggregations ?? []).slice(0, 10).map((a) => ({
+          aggregation: pick(a.aggregation, ["append", "average", "concatenate", "count", "countUnique", "max", "min", "sum"] as const, "count"),
+          field: (a.field ?? "").slice(0, 120),
+          includeEmpty: false,
+        }));
+        nodes.push({
+          id: n.key,
+          type: "aggregate",
+          position: pos,
+          data: defaultAggregateData({
+            label: (n.label || "Summarize").slice(0, 60),
+            source: pick(n.source, TEXT_SOURCES, "text"),
+            varName: (n.var_name ?? "").slice(0, 60),
+            fields: fields.length > 0 ? fields : [{ aggregation: "count" as const, field: "", includeEmpty: false }],
+            splitBy: (n.split_by ?? "").slice(0, 300),
+          }),
+        });
+        break;
+      }
       case "end":
         nodes.push({ id: n.key, type: "end", position: pos, data: { label: (n.label || "End").slice(0, 60) } });
         break;
@@ -485,10 +584,21 @@ export function buildGraphFromSpec(
       const count = branchUse.get(e.from) ?? 0;
       branchUse.set(e.from, count + 1);
       handle = e.branch === "done" ? HANDLES.loopDone : e.branch === "loop" ? HANDLES.loopBody : count === 0 ? HANDLES.loopBody : HANDLES.loopDone;
-    } else if (fromKind === "switch" || fromKind === "router") {
+    } else if (fromKind === "switch" || fromKind === "router" || fromKind === "classifier") {
       const map = branchIds.get(e.from);
-      const found = e.branch ? map?.get(e.branch.toLowerCase()) : undefined;
-      handle = found ?? (fromKind === "router" ? HANDLES.defaultRoute : (map?.values().next().value as string) ?? HANDLES.out);
+      const found =
+        fromKind === "switch" && e.branch?.toLowerCase() === "default"
+          ? HANDLES.defaultRoute
+          : e.branch
+            ? map?.get(e.branch.toLowerCase())
+            : undefined;
+      handle =
+        found ??
+        (fromKind === "classifier" && e.branch?.toLowerCase() === "other"
+          ? HANDLES.other
+          : fromKind === "router"
+            ? HANDLES.defaultRoute
+            : ((map?.values().next().value as string) ?? HANDLES.out));
     }
     edges.push(edge(e.from, e.to, handle, HANDLES.in));
   }

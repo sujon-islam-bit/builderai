@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  AlignLeftIcon,
   ArrowLeftIcon,
   ArrowLeftRightIcon,
   BotIcon,
@@ -16,10 +17,13 @@ import {
   PlayIcon,
   PlusIcon,
   RepeatIcon,
+  ScanTextIcon,
   SearchIcon,
+  SigmaIcon,
   SlidersHorizontalIcon,
   SplitIcon,
   SquareIcon,
+  TagsIcon,
   TimerIcon,
   UserCheckIcon,
   WebhookIcon,
@@ -60,6 +64,9 @@ const CATEGORIES: Category[] = [
     entries: [
       { item: { kind: "agent" }, label: "Agent", description: "An AI step that thinks and replies", icon: BotIcon, accentKind: "agent" },
       { item: { kind: "router" }, label: "Router", description: "AI picks the path", icon: GitForkIcon, accentKind: "router" },
+      { item: { kind: "classifier" }, label: "Text Classifier", description: "Classify your text into distinct categories", icon: TagsIcon, accentKind: "classifier" },
+      { item: { kind: "extractor" }, label: "Information Extractor", description: "Extract information from text in a structured format", icon: ScanTextIcon, accentKind: "extractor" },
+      { item: { kind: "summarizer" }, label: "Summarize Text", description: "Turn long text into a concise summary", icon: AlignLeftIcon, accentKind: "summarizer" },
     ],
   },
   {
@@ -89,6 +96,7 @@ const CATEGORIES: Category[] = [
     icon: SlidersHorizontalIcon,
     entries: [
       { item: { kind: "set" }, label: "Set", description: "Save values, rewrite the text", icon: SlidersHorizontalIcon, accentKind: "set" },
+      { item: { kind: "aggregate" }, label: "Summarize", description: "Sum, count, max, etc. across items", icon: SigmaIcon, accentKind: "aggregate" },
       { item: { kind: "datetime" }, label: "Date & Time", description: "Now, reformat, add or subtract", icon: CalendarClockIcon, accentKind: "datetime" },
     ],
   },

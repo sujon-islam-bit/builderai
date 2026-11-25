@@ -22,6 +22,10 @@ import type {
   StopNodeData,
   SwitchNodeData,
   ToolNodeData,
+  AggregateNodeData,
+  InfoExtractorNodeData,
+  SummarizerNodeData,
+  TextClassifierNodeData,
   WaitNodeData,
   WebhookNodeData,
 } from "./schema";
@@ -165,6 +169,75 @@ export function defaultFormData(overrides: Partial<FormNodeData> = {}): FormNode
   return { label: "Form", title: "", fieldsText: "Name\nEmail\nMessage", ...overrides };
 }
 
+export const CLASSIFIER_SYSTEM_TEMPLATE =
+  "Please classify the text provided by the user into one of the following categories: {categories}, and use the provided formatting instructions below. Don't explain, and only output the json.";
+
+export const EXTRACTOR_SYSTEM_TEMPLATE =
+  "You are an expert extraction algorithm. Only extract relevant information from the text. If you do not know the value of an attribute asked to extract, you may omit the attribute's value.";
+
+export function defaultClassifierData(overrides: Partial<TextClassifierNodeData> = {}): TextClassifierNodeData {
+  return {
+    label: "Text Classifier",
+    model: DEFAULT_MODEL,
+    source: "text",
+    varName: "",
+    text: "",
+    categories: [
+      { id: "category_a", label: "Category A", description: "" },
+      { id: "category_b", label: "Category B", description: "" },
+    ],
+    allowMultiple: false,
+    whenNoMatch: "discard",
+    includeConfidence: false,
+    systemPromptTemplate: CLASSIFIER_SYSTEM_TEMPLATE,
+    autoFix: true,
+    ...overrides,
+  };
+}
+
+export function defaultExtractorData(overrides: Partial<InfoExtractorNodeData> = {}): InfoExtractorNodeData {
+  return {
+    label: "Information Extractor",
+    model: DEFAULT_MODEL,
+    source: "text",
+    varName: "",
+    text: "",
+    schemaType: "descriptions",
+    attributes: [{ name: "name", type: "string", description: "", required: false }],
+    exampleJson: "",
+    jsonSchemaText: "",
+    systemPromptTemplate: EXTRACTOR_SYSTEM_TEMPLATE,
+    ...overrides,
+  };
+}
+
+export function defaultSummarizerData(overrides: Partial<SummarizerNodeData> = {}): SummarizerNodeData {
+  return {
+    label: "Summarize Text",
+    model: DEFAULT_MODEL,
+    source: "text",
+    varName: "",
+    text: "",
+    length: "medium",
+    instructions: "",
+    ...overrides,
+  };
+}
+
+export function defaultAggregateData(overrides: Partial<AggregateNodeData> = {}): AggregateNodeData {
+  return {
+    label: "Summarize",
+    source: "text",
+    varName: "",
+    fields: [{ aggregation: "count", field: "", includeEmpty: false }],
+    splitBy: "",
+    outputFormat: "separate",
+    ignoreInvalid: false,
+    disableDotNotation: false,
+    ...overrides,
+  };
+}
+
 /** Build a node of any kind with sensible defaults (used by the palette drop handler). */
 export function createNode(
   kind: NodeKind,
@@ -211,6 +284,14 @@ export function createNode(
       return { id, type: "webhook", position, data: defaultWebhookData() };
     case "form":
       return { id, type: "form", position, data: defaultFormData() };
+    case "classifier":
+      return { id, type: "classifier", position, data: defaultClassifierData() };
+    case "extractor":
+      return { id, type: "extractor", position, data: defaultExtractorData() };
+    case "summarizer":
+      return { id, type: "summarizer", position, data: defaultSummarizerData() };
+    case "aggregate":
+      return { id, type: "aggregate", position, data: defaultAggregateData() };
   }
 }
 
