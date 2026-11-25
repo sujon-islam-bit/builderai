@@ -86,6 +86,19 @@ export function AppSidebar({ flush = false }: { flush?: boolean }) {
   const state = wide === null ? "auto" : collapsed ? "closed" : "open";
   const chatId = search.get("c");
 
+  // The phone header's menu button asks the sidebar to open/close (below lg the
+  // sidebar is a slide-in drawer, not a static rail).
+  useEffect(() => {
+    const onToggle = () => setCollapsed((value) => !value);
+    window.addEventListener("builderai:toggle-sidebar", onToggle);
+    return () => window.removeEventListener("builderai:toggle-sidebar", onToggle);
+  }, []);
+
+  // Navigating from the drawer closes it, so the page isn't left covered.
+  useEffect(() => {
+    if (wide === false) setCollapsed(true);
+  }, [pathname, wide]);
+
   // Already on the Assistant with no chat open: a click focuses the message
   // box (the Assistant screen listens for this event) instead of navigating.
   function focusAssistant(event: React.MouseEvent) {
@@ -103,7 +116,7 @@ export function AppSidebar({ flush = false }: { flush?: boolean }) {
       <aside
         data-state={state}
         className={cn(
-          "group/sidebar flex w-16 shrink-0 flex-col overflow-hidden border-r border-sidebar-border bg-sidebar px-2 text-sidebar-foreground transition-[width] data-[state=open]:px-3 lg:data-[state=auto]:w-60 lg:data-[state=auto]:px-3",
+          "group/sidebar flex w-16 shrink-0 flex-col overflow-hidden border-r border-sidebar-border bg-sidebar px-2 text-sidebar-foreground transition-[width] data-[state=open]:px-3 max-lg:data-[state=auto]:hidden max-lg:data-[state=closed]:hidden lg:data-[state=auto]:w-60 lg:data-[state=auto]:px-3",
           wide && "data-[state=open]:w-60",
           overlay && "fixed inset-y-0 left-0 z-40 w-60 shadow-xl",
           EASE,

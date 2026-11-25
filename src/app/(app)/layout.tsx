@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { AppSidebar } from "@/components/app-sidebar";
+import { SidebarMenuButton } from "@/components/sidebar-menu-button";
 import { BillingHydrate } from "@/components/billing-hydrate";
 import { CreditsMenu } from "@/components/credits-menu";
 import { Logo } from "@/components/logo";
@@ -54,6 +55,7 @@ function Shell({ children }: { children: React.ReactNode }) {
         <AnnouncementBar />
       </Suspense>
       <header className="sticky top-0 z-20 flex h-14 w-full items-center gap-3 border-b bg-background/80 px-4 backdrop-blur dark:bg-background dark:backdrop-blur-none">
+        <SidebarMenuButton />
         <Logo href="/assistant" compactOnMobile />
         <div className="ml-auto flex items-center gap-1.5">
           <Suspense fallback={<Skeleton className="size-8 rounded-full" />}>
@@ -119,7 +121,7 @@ async function SignedIn({ children }: { children: React.ReactNode }) {
 
 function SidebarFallback() {
   return (
-    <div className="sticky top-14 h-[calc(100svh-3.5rem)] w-16 shrink-0 border-r border-sidebar-border bg-sidebar lg:w-60" aria-hidden>
+    <div className="sticky top-14 hidden h-[calc(100svh-3.5rem)] w-60 shrink-0 border-r border-sidebar-border bg-sidebar lg:block" aria-hidden>
       <div className="grid gap-2 p-3">
         {Array.from({ length: 6 }, (_, i) => (
           <Skeleton key={i} className="h-8 w-full rounded-md" />
