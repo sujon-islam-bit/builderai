@@ -4,6 +4,16 @@ import { graphToJson } from "@/lib/agents/data";
 import {
   createNode,
   defaultAggregateData,
+  defaultCryptoData,
+  defaultDedupeData,
+  defaultFilterData,
+  defaultHtmlData,
+  defaultLimitData,
+  defaultMarkdownData,
+  defaultRenamekeysData,
+  defaultSortData,
+  defaultSplitoutData,
+  defaultXmlData,
   defaultAgentData,
   defaultClassifierData,
   defaultExtractorData,
@@ -143,6 +153,24 @@ export interface WorkflowNodeSpec {
   length?: string;
   aggregations?: { aggregation: string; field?: string }[];
   split_by?: string;
+  /** Data transformation blocks (filter / limit / dedupe / splitout / sort / renamekeys / html / markdown / xml / crypto) */
+  conditions?: { field: string; operator?: string; value?: string }[];
+  combinator?: string;
+  keep?: string;
+  compare?: string;
+  compare_fields?: string;
+  split_field?: string;
+  include?: string;
+  sort_fields?: { field: string; order?: string }[];
+  renames?: { current: string; new: string }[];
+  mode?: string;
+  source_field?: string;
+  values?: { key: string; selector: string; return_value?: string; attribute?: string; return_array?: boolean }[];
+  action?: string;
+  hash_type?: string;
+  encoding?: string;
+  secret?: string;
+  generate_type?: string;
 }
 
 export interface WorkflowEdgeSpec {
@@ -199,6 +227,16 @@ const NODE_KINDS = [
   "extractor",
   "summarizer",
   "aggregate",
+  "filter",
+  "limit",
+  "dedupe",
+  "splitout",
+  "sort",
+  "renamekeys",
+  "html",
+  "markdown",
+  "xml",
+  "crypto",
   "end",
 ] as const;
 
@@ -553,6 +591,175 @@ export function buildGraphFromSpec(
         });
         break;
       }
+      case "filter": {
+        const conditions = (n.conditions ?? []).slice(0, 20).map((c) => ({
+          field: (c.field ?? "").slice(0, 120),
+          operator: pick(c.operator, ["exists", "not_exists", "empty", "not_empty", "equals", "not_equals", "contains", "not_contains", "starts_with", "not_starts_with", "ends_with", "not_ends_with", "regex", "not_regex", "gt", "lt", "gte", "lte", "is_true", "is_false", "len_equals", "len_not_equals", "len_gt", "len_lt", "len_gte", "len_lte"] as const, "equals"),
+          value: (c.value ?? "").slice(0, 2000),
+        }));
+        nodes.push({
+          id: n.key,
+          type: "filter",
+          position: pos,
+          data: defaultFilterData({
+            label: (n.label || "Filter").slice(0, 60),
+            source: pick(n.source, TEXT_SOURCES, "text"),
+            varName: (n.var_name ?? "").slice(0, 60),
+            conditions: conditions.length > 0 ? conditions : [{ field: "", operator: "equals" as const, value: "" }],
+            combinator: pick(n.combinator, ["and", "or"] as const, "and"),
+          }),
+        });
+        break;
+      }
+      case "limit":
+        nodes.push({
+          id: n.key,
+          type: "limit",
+          position: pos,
+          data: defaultLimitData({
+            label: (n.label || "Limit").slice(0, 60),
+            source: pick(n.source, TEXT_SOURCES, "text"),
+            varName: (n.var_name ?? "").slice(0, 60),
+            maxItems: Math.min(100000, Math.max(1, n.max_items ?? 1)),
+            keep: pick(n.keep, ["first", "last"] as const, "first"),
+          }),
+        });
+        break;
+      case "dedupe":
+        nodes.push({
+          id: n.key,
+          type: "dedupe",
+          position: pos,
+          data: defaultDedupeData({
+            label: (n.label || "Remove Duplicates").slice(0, 60),
+            source: pick(n.source, TEXT_SOURCES, "text"),
+            varName: (n.var_name ?? "").slice(0, 60),
+            compare: pick(n.compare, ["all", "except", "selected"] as const, "all"),
+            fields: (n.compare_fields ?? "").slice(0, 500),
+          }),
+        });
+        break;
+      case "splitout":
+        nodes.push({
+          id: n.key,
+          type: "splitout",
+          position: pos,
+          data: defaultSplitoutData({
+            label: (n.label || "Split Out").slice(0, 60),
+            source: pick(n.source, TEXT_SOURCES, "text"),
+            varName: (n.var_name ?? "").slice(0, 60),
+            field: (n.split_field ?? "").slice(0, 120),
+            include: pick(n.include, ["none", "all", "selected"] as const, "none"),
+            includeFields: (n.compare_fields ?? "").slice(0, 500),
+          }),
+        });
+        break;
+      case "sort": {
+        const fields = (n.sort_fields ?? []).slice(0, 10).map((f) => ({
+          field: (f.field ?? "").slice(0, 120),
+          order: pick(f.order, ["asc", "desc"] as const, "asc"),
+        }));
+        nodes.push({
+          id: n.key,
+          type: "sort",
+          position: pos,
+          data: defaultSortData({
+            label: (n.label || "Sort").slice(0, 60),
+            source: pick(n.source, TEXT_SOURCES, "text"),
+            varName: (n.var_name ?? "").slice(0, 60),
+            mode: pick(n.mode, ["simple", "random", "code"] as const, "simple"),
+            fields: fields.length > 0 ? fields : [{ field: "", order: "asc" as const }],
+            code: (n.code ?? "").slice(0, 8000),
+          }),
+        });
+        break;
+      }
+      case "renamekeys": {
+        const keys = (n.renames ?? []).slice(0, 30).map((r) => ({
+          current: (r.current ?? "").slice(0, 120),
+          new: (r.new ?? "").slice(0, 120),
+        }));
+        nodes.push({
+          id: n.key,
+          type: "renamekeys",
+          position: pos,
+          data: defaultRenamekeysData({
+            label: (n.label || "Rename Keys").slice(0, 60),
+            source: pick(n.source, TEXT_SOURCES, "text"),
+            varName: (n.var_name ?? "").slice(0, 60),
+            keys: keys.length > 0 ? keys : [{ current: "", new: "" }],
+          }),
+        });
+        break;
+      }
+      case "html": {
+        const values = (n.values ?? []).slice(0, 20).map((v) => ({
+          key: (v.key ?? "").slice(0, 120),
+          selector: (v.selector ?? "").slice(0, 300),
+          returnValue: pick(v.return_value, ["text", "attribute", "html", "value"] as const, "text"),
+          attribute: (v.attribute ?? "").slice(0, 120),
+          returnArray: v.return_array ?? false,
+        }));
+        nodes.push({
+          id: n.key,
+          type: "html",
+          position: pos,
+          data: defaultHtmlData({
+            label: (n.label || "HTML").slice(0, 60),
+            source: pick(n.source, TEXT_SOURCES, "text"),
+            varName: (n.var_name ?? "").slice(0, 60),
+            operation: pick(n.operation, ["template", "extract", "table"] as const, "template"),
+            html: (n.text ?? "").slice(0, 20000),
+            sourceField: (n.source_field ?? "data").slice(0, 120),
+            values,
+          }),
+        });
+        break;
+      }
+      case "markdown":
+        nodes.push({
+          id: n.key,
+          type: "markdown",
+          position: pos,
+          data: defaultMarkdownData({
+            label: (n.label || "Markdown").slice(0, 60),
+            source: pick(n.source, TEXT_SOURCES, "text"),
+            varName: (n.var_name ?? "").slice(0, 60),
+            mode: pick(n.mode, ["htmlToMarkdown", "markdownToHtml"] as const, "markdownToHtml"),
+          }),
+        });
+        break;
+      case "xml":
+        nodes.push({
+          id: n.key,
+          type: "xml",
+          position: pos,
+          data: defaultXmlData({
+            label: (n.label || "XML").slice(0, 60),
+            source: pick(n.source, TEXT_SOURCES, "text"),
+            varName: (n.var_name ?? "").slice(0, 60),
+            mode: pick(n.mode, ["xmlToJson", "jsonToXml"] as const, "xmlToJson"),
+          }),
+        });
+        break;
+      case "crypto":
+        nodes.push({
+          id: n.key,
+          type: "crypto",
+          position: pos,
+          data: defaultCryptoData({
+            label: (n.label || "Crypto").slice(0, 60),
+            source: pick(n.source, TEXT_SOURCES, "text"),
+            varName: (n.var_name ?? "").slice(0, 60),
+            action: pick(n.action, ["hash", "hmac", "generate", "encrypt", "decrypt"] as const, "hash"),
+            hashType: pick(n.hash_type, ["md5", "sha1", "sha256", "sha384", "sha512", "sha3-256", "sha3-384", "sha3-512"] as const, "sha256"),
+            encoding: pick(n.encoding, ["hex", "base64"] as const, "hex"),
+            secret: (n.secret ?? "").slice(0, 2000),
+            generateType: pick(n.generate_type, ["uuid", "ascii", "base64", "hex"] as const, "uuid"),
+            length: Math.min(512, Math.max(8, n.max_items ?? 32)),
+          }),
+        });
+        break;
       case "end":
         nodes.push({ id: n.key, type: "end", position: pos, data: { label: (n.label || "End").slice(0, 60) } });
         break;
@@ -568,6 +775,8 @@ export function buildGraphFromSpec(
     let handle: string = HANDLES.out;
     if (fromKind === "if") {
       handle = e.branch === "false" ? HANDLES.falseBranch : HANDLES.trueBranch;
+    } else if (fromKind === "filter") {
+      handle = e.branch === "discarded" ? HANDLES.discarded : HANDLES.kept;
     } else if (fromKind === "approval" || fromKind === "gmail") {
       // Gmail's default operation (Send) branches like an approval; other
       // Gmail operations use the plain out handle.

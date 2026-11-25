@@ -415,7 +415,7 @@ export function createApprovalNode(spec: { nodeId: string; data: ApprovalNodeDat
 
 /* — Summarize (data): group JSON items and aggregate fields, n8n-style — */
 
-function fieldValue(item: Record<string, unknown>, field: string, dotNotation: boolean): unknown {
+export function fieldValue(item: Record<string, unknown>, field: string, dotNotation: boolean): unknown {
   if (!field) return undefined;
   if (!dotNotation || !field.includes(".")) return item[field];
   let current: unknown = item;

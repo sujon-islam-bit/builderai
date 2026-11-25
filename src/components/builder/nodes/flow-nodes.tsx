@@ -19,6 +19,15 @@ import {
   RepeatIcon,
   ScanTextIcon,
   SigmaIcon,
+  ArrowDownWideNarrowIcon,
+  BracesIcon,
+  CopyXIcon,
+  FilterIcon,
+  KeyRoundIcon,
+  ListFilterIcon,
+  ListTreeIcon,
+  LockIcon,
+  PilcrowIcon,
   SlidersHorizontalIcon,
   SplitIcon,
   SquareIcon,
@@ -38,7 +47,17 @@ import type {
   AggregateFlowNode,
   ApprovalFlowNode,
   ClassifierFlowNode,
+  CryptoFlowNode,
+  DedupeFlowNode,
   ExtractorFlowNode,
+  FilterFlowNode,
+  HtmlFlowNode,
+  LimitFlowNode,
+  MarkdownFlowNode,
+  RenamekeysFlowNode,
+  SortFlowNode,
+  SplitoutFlowNode,
+  XmlFlowNode,
   FormFlowNode,
   GmailFlowNode,
   CodeFlowNode,
@@ -499,6 +518,105 @@ export const AggregateNode = memo(function AggregateNode({ id, data, selected }:
   );
 });
 
+/* — Data transformation batch (item 3) — */
+
+export const FilterNode = memo(function FilterNode({ id, data, selected }: NodeProps<FilterFlowNode>) {
+  return (
+    <BaseNode id={id} kind="filter" icon={ListFilterIcon} title={data.label} subtitle="Conditions" selected={selected} variant="icon">
+      <Handle type="target" position={Position.Left} id={HANDLES.in} />
+      <StackedHandles
+        rows={[
+          { id: HANDLES.kept, label: "Kept" },
+          { id: HANDLES.discarded, label: "Discarded", muted: true },
+        ]}
+        handleClassName="border-sky-500/70!"
+      />
+    </BaseNode>
+  );
+});
+
+export const LimitNode = memo(function LimitNode({ id, data, selected }: NodeProps<LimitFlowNode>) {
+  return (
+    <BaseNode id={id} kind="limit" icon={ListTreeIcon} title={data.label} subtitle={`Max ${data.maxItems}`} selected={selected} variant="icon">
+      <Handle type="target" position={Position.Left} id={HANDLES.in} />
+      <Handle type="source" position={Position.Right} id={HANDLES.out} />
+    </BaseNode>
+  );
+});
+
+export const DedupeNode = memo(function DedupeNode({ id, data, selected }: NodeProps<DedupeFlowNode>) {
+  return (
+    <BaseNode id={id} kind="dedupe" icon={CopyXIcon} title={data.label} subtitle="Remove duplicates" selected={selected} variant="icon">
+      <Handle type="target" position={Position.Left} id={HANDLES.in} />
+      <Handle type="source" position={Position.Right} id={HANDLES.out} />
+    </BaseNode>
+  );
+});
+
+export const SplitoutNode = memo(function SplitoutNode({ id, data, selected }: NodeProps<SplitoutFlowNode>) {
+  return (
+    <BaseNode id={id} kind="splitout" icon={SplitIcon} title={data.label} subtitle={data.field || "Split out"} selected={selected} variant="icon">
+      <Handle type="target" position={Position.Left} id={HANDLES.in} />
+      <Handle type="source" position={Position.Right} id={HANDLES.out} />
+    </BaseNode>
+  );
+});
+
+export const SortNode = memo(function SortNode({ id, data, selected }: NodeProps<SortFlowNode>) {
+  return (
+    <BaseNode id={id} kind="sort" icon={ArrowDownWideNarrowIcon} title={data.label} subtitle={data.mode === "simple" ? "Sort by field" : data.mode} selected={selected} variant="icon">
+      <Handle type="target" position={Position.Left} id={HANDLES.in} />
+      <Handle type="source" position={Position.Right} id={HANDLES.out} />
+    </BaseNode>
+  );
+});
+
+export const RenamekeysNode = memo(function RenamekeysNode({ id, data, selected }: NodeProps<RenamekeysFlowNode>) {
+  return (
+    <BaseNode id={id} kind="renamekeys" icon={KeyRoundIcon} title={data.label} subtitle="Rename keys" selected={selected} variant="icon">
+      <Handle type="target" position={Position.Left} id={HANDLES.in} />
+      <Handle type="source" position={Position.Right} id={HANDLES.out} />
+    </BaseNode>
+  );
+});
+
+export const HtmlNode = memo(function HtmlNode({ id, data, selected }: NodeProps<HtmlFlowNode>) {
+  return (
+    <BaseNode id={id} kind="html" icon={CodeXmlIcon} title={data.label} subtitle={data.operation} selected={selected} variant="icon">
+      <Handle type="target" position={Position.Left} id={HANDLES.in} />
+      <Handle type="source" position={Position.Right} id={HANDLES.out} />
+    </BaseNode>
+  );
+});
+
+export const MarkdownNode = memo(function MarkdownNode({ id, data, selected }: NodeProps<MarkdownFlowNode>) {
+  return (
+    <BaseNode id={id} kind="markdown" icon={PilcrowIcon} title={data.label} subtitle={data.mode === "markdownToHtml" ? "Markdown to HTML" : "HTML to Markdown"} selected={selected} variant="icon">
+      <Handle type="target" position={Position.Left} id={HANDLES.in} />
+      <Handle type="source" position={Position.Right} id={HANDLES.out} />
+    </BaseNode>
+  );
+});
+
+export const XmlNode = memo(function XmlNode({ id, data, selected }: NodeProps<XmlFlowNode>) {
+  return (
+    <BaseNode id={id} kind="xml" icon={BracesIcon} title={data.label} subtitle={data.mode === "xmlToJson" ? "XML to JSON" : "JSON to XML"} selected={selected} variant="icon">
+      <Handle type="target" position={Position.Left} id={HANDLES.in} />
+      <Handle type="source" position={Position.Right} id={HANDLES.out} />
+    </BaseNode>
+  );
+});
+
+export const CryptoNode = memo(function CryptoNode({ id, data, selected }: NodeProps<CryptoFlowNode>) {
+  return (
+    <BaseNode id={id} kind="crypto" icon={LockIcon} title={data.label} subtitle={data.action} selected={selected} variant="icon">
+      <Handle type="target" position={Position.Left} id={HANDLES.in} />
+      <Handle type="source" position={Position.Right} id={HANDLES.out} />
+    </BaseNode>
+  );
+});
+
+
 export const nodeTypes = {
   start: StartNode,
   agent: AgentNode,
@@ -523,4 +641,14 @@ export const nodeTypes = {
   extractor: ExtractorNode,
   summarizer: SummarizerNode,
   aggregate: AggregateNode,
+  filter: FilterNode,
+  limit: LimitNode,
+  dedupe: DedupeNode,
+  splitout: SplitoutNode,
+  sort: SortNode,
+  renamekeys: RenamekeysNode,
+  html: HtmlNode,
+  markdown: MarkdownNode,
+  xml: XmlNode,
+  crypto: CryptoNode,
 };

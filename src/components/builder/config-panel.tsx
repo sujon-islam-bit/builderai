@@ -7,6 +7,18 @@ import { HANDLES } from "@/lib/agents/schema";
 import type { GraphIssue } from "@/lib/agents/validate";
 import { AgentConfig } from "./config/agent-config";
 import { AggregateConfig, ClassifierConfig, ExtractorConfig, SummarizerConfig } from "./config/ai-configs";
+import {
+  CryptoConfig,
+  DedupeConfig,
+  FilterConfig,
+  HtmlConfig,
+  LimitConfig,
+  MarkdownConfig,
+  RenamekeysConfig,
+  SortConfig,
+  SplitoutConfig,
+  XmlConfig,
+} from "./config/data-configs";
 import { FormConfig } from "./config/form-config";
 import { GmailConfig } from "./config/gmail-config";
 import { WebhookConfig } from "./config/webhook-config";
@@ -170,6 +182,36 @@ export function ConfigPanel(props: ConfigPanelProps) {
       break;
     case "aggregate":
       body = <AggregateConfig data={selected.data} onChange={update} />;
+      break;
+    case "filter":
+      body = <FilterConfig data={selected.data} onChange={update} nodeId={selected.id} />;
+      break;
+    case "limit":
+      body = <LimitConfig data={selected.data} onChange={update} />;
+      break;
+    case "dedupe":
+      body = <DedupeConfig data={selected.data} onChange={update} />;
+      break;
+    case "splitout":
+      body = <SplitoutConfig data={selected.data} onChange={update} />;
+      break;
+    case "sort":
+      body = <SortConfig data={selected.data} onChange={update} />;
+      break;
+    case "renamekeys":
+      body = <RenamekeysConfig data={selected.data} onChange={update} />;
+      break;
+    case "html":
+      body = <HtmlConfig data={selected.data} onChange={update} />;
+      break;
+    case "markdown":
+      body = <MarkdownConfig data={selected.data} onChange={update} />;
+      break;
+    case "xml":
+      body = <XmlConfig data={selected.data} onChange={update} />;
+      break;
+    case "crypto":
+      body = <CryptoConfig data={selected.data} onChange={update} />;
       break;
   }
 

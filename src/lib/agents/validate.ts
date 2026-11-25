@@ -211,6 +211,30 @@ export function validateGraph(graph: AgentGraph): GraphIssue[] {
         }
         break;
       }
+      case "filter": {
+        for (const handle of [HANDLES.kept, HANDLES.discarded]) {
+          const out = edgesFrom(graph, node.id, handle);
+          if (out.length > 1) {
+            issues.push({
+              level: "error",
+              message: `Filter "${node.data.label}" has more than one connection on its ${handle === HANDLES.kept ? "Kept" : "Discarded"} path.`,
+              nodeId: node.id,
+            });
+          }
+        }
+        const unconnected = [
+          ...(edgesFrom(graph, node.id, HANDLES.kept).length === 0 ? ["Kept"] : []),
+          ...(edgesFrom(graph, node.id, HANDLES.discarded).length === 0 ? ["Discarded"] : []),
+        ];
+        if (unconnected.length > 0) {
+          issues.push({
+            level: "warning",
+            message: `The ${unconnected.join(" and ")} path of Filter "${node.data.label}" isn't connected and will end the run there.`,
+            nodeId: node.id,
+          });
+        }
+        break;
+      }
       case "switch": {
         const caseIds = node.data.cases.map((c) => c.id);
         if (new Set(caseIds).size !== caseIds.length) {
@@ -290,6 +314,15 @@ export function validateGraph(graph: AgentGraph): GraphIssue[] {
       case "extractor":
       case "summarizer":
       case "aggregate":
+      case "limit":
+      case "dedupe":
+      case "splitout":
+      case "sort":
+      case "renamekeys":
+      case "html":
+      case "markdown":
+      case "xml":
+      case "crypto":
       case "set":
       case "code":
       case "wait":

@@ -3,6 +3,16 @@ import {
   agentGraphSchema,
   type AgentGraph,
   type AggregateNodeData,
+  type CryptoNodeData,
+  type DedupeNodeData,
+  type FilterNodeData,
+  type HtmlNodeData,
+  type LimitNodeData,
+  type MarkdownNodeData,
+  type RenamekeysNodeData,
+  type SortNodeData,
+  type SplitoutNodeData,
+  type XmlNodeData,
   type AgentNodeData,
   type ApprovalNodeData,
   type CodeNodeData,
@@ -51,6 +61,16 @@ export type ClassifierFlowNode = Node<TextClassifierNodeData, "classifier">;
 export type ExtractorFlowNode = Node<InfoExtractorNodeData, "extractor">;
 export type SummarizerFlowNode = Node<SummarizerNodeData, "summarizer">;
 export type AggregateFlowNode = Node<AggregateNodeData, "aggregate">;
+export type FilterFlowNode = Node<FilterNodeData, "filter">;
+export type LimitFlowNode = Node<LimitNodeData, "limit">;
+export type DedupeFlowNode = Node<DedupeNodeData, "dedupe">;
+export type SplitoutFlowNode = Node<SplitoutNodeData, "splitout">;
+export type SortFlowNode = Node<SortNodeData, "sort">;
+export type RenamekeysFlowNode = Node<RenamekeysNodeData, "renamekeys">;
+export type HtmlFlowNode = Node<HtmlNodeData, "html">;
+export type MarkdownFlowNode = Node<MarkdownNodeData, "markdown">;
+export type XmlFlowNode = Node<XmlNodeData, "xml">;
+export type CryptoFlowNode = Node<CryptoNodeData, "crypto">;
 export type WebhookFlowNode = Node<WebhookNodeData, "webhook">;
 export type FormFlowNode = Node<FormNodeData, "form">;
 export type FlowNode =
@@ -76,7 +96,17 @@ export type FlowNode =
   | ClassifierFlowNode
   | ExtractorFlowNode
   | SummarizerFlowNode
-  | AggregateFlowNode;
+  | AggregateFlowNode
+  | FilterFlowNode
+  | LimitFlowNode
+  | DedupeFlowNode
+  | SplitoutFlowNode
+  | SortFlowNode
+  | RenamekeysFlowNode
+  | HtmlFlowNode
+  | MarkdownFlowNode
+  | XmlFlowNode
+  | CryptoFlowNode;
 export type FlowEdge = Edge;
 /** Drag-and-drop payload from the palette. */
 export const DND_MIME = "application/x-builderai-node";
@@ -158,6 +188,16 @@ const NODE_SIZE: Record<NodeKind, { width: number; height: number }> = {
   extractor: { width: 224, height: 130 },
   summarizer: { width: 224, height: 130 },
   aggregate: { width: 224, height: 130 },
+  filter: { width: 224, height: 150 },
+  limit: { width: 224, height: 130 },
+  dedupe: { width: 224, height: 130 },
+  splitout: { width: 224, height: 130 },
+  sort: { width: 224, height: 130 },
+  renamekeys: { width: 224, height: 130 },
+  html: { width: 224, height: 130 },
+  markdown: { width: 224, height: 130 },
+  xml: { width: 224, height: 130 },
+  crypto: { width: 224, height: 130 },
 };
 
 /**

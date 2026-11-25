@@ -20,6 +20,18 @@ import {
   createSwitchNode,
   createWaitNode,
 } from "./nodes/logic-nodes";
+import {
+  createCryptoNode,
+  createDedupeNode,
+  createFilterNode,
+  createHtmlNode,
+  createLimitNode,
+  createMarkdownNode,
+  createRenamekeysNode,
+  createSortNode,
+  createSplitoutNode,
+  createXmlNode,
+} from "./nodes/data-nodes";
 import { createGmailNode } from "./nodes/gmail-node";
 import { createEndNode, createRouterNode } from "./nodes/router-node";
 import { createToolsNode } from "./nodes/tools-node";
@@ -59,6 +71,7 @@ export function compileAgentGraph(graph: AgentGraph, ctx: RuntimeContext) {
       case "switch":
       case "loop":
       case "classifier":
+      case "filter":
         return `branch__${id}`;
       case "extractor":
       case "summarizer":
@@ -70,6 +83,15 @@ export function compileAgentGraph(graph: AgentGraph, ctx: RuntimeContext) {
       case "datetime":
       case "merge":
       case "noop":
+      case "limit":
+      case "dedupe":
+      case "splitout":
+      case "sort":
+      case "renamekeys":
+      case "html":
+      case "markdown":
+      case "xml":
+      case "crypto":
         return `logic__${id}`;
       case "stop":
         return `stop__${id}`;
@@ -131,6 +153,8 @@ export function compileAgentGraph(graph: AgentGraph, ctx: RuntimeContext) {
               ? [...node.data.routes.map((r) => r.id), HANDLES.defaultRoute]
               : node.type === "classifier"
                 ? [...node.data.categories.map((c) => c.id), HANDLES.other]
+                : node.type === "filter"
+                  ? [HANDLES.kept, HANDLES.discarded]
               : isResumedGmail
                 ? [HANDLES.approved]
                 : [HANDLES.out];
@@ -236,6 +260,15 @@ export function compileAgentGraph(graph: AgentGraph, ctx: RuntimeContext) {
       );
     }
 
+    if (node.type === "filter") {
+      const key = `branch__${node.id}`;
+      builder.addNode(key, createFilterNode({ nodeId: node.id, data: node.data }));
+      builder.addConditionalEdges(key, (state: RunStateType) => state.branchChoice[node.id] ?? HANDLES.kept, {
+        [HANDLES.kept]: targetOf(node.id, HANDLES.kept),
+        [HANDLES.discarded]: targetOf(node.id, HANDLES.discarded),
+      });
+    }
+
     if (node.type === "loop") {
       const key = `branch__${node.id}`;
       builder.addNode(key, createLoopNode({ nodeId: node.id, data: node.data }));
@@ -269,6 +302,26 @@ export function compileAgentGraph(graph: AgentGraph, ctx: RuntimeContext) {
           : node.type === "summarizer"
             ? createSummarizerNode({ nodeId: node.id, data: node.data, ctx })
             : createAggregateNode({ nodeId: node.id, data: node.data });
+      builder.addNode(key, factory);
+      builder.addEdge(key, targetOf(node.id, HANDLES.out));
+    }
+
+    if (
+      node.type === "limit" || node.type === "dedupe" || node.type === "splitout" || node.type === "sort" ||
+      node.type === "renamekeys" || node.type === "html" || node.type === "markdown" || node.type === "xml" ||
+      node.type === "crypto"
+    ) {
+      const key = `logic__${node.id}`;
+      const factory =
+        node.type === "limit" ? createLimitNode({ nodeId: node.id, data: node.data })
+        : node.type === "dedupe" ? createDedupeNode({ nodeId: node.id, data: node.data })
+        : node.type === "splitout" ? createSplitoutNode({ nodeId: node.id, data: node.data })
+        : node.type === "sort" ? createSortNode({ nodeId: node.id, data: node.data })
+        : node.type === "renamekeys" ? createRenamekeysNode({ nodeId: node.id, data: node.data })
+        : node.type === "html" ? createHtmlNode({ nodeId: node.id, data: node.data })
+        : node.type === "markdown" ? createMarkdownNode({ nodeId: node.id, data: node.data })
+        : node.type === "xml" ? createXmlNode({ nodeId: node.id, data: node.data })
+        : createCryptoNode({ nodeId: node.id, data: node.data });
       builder.addNode(key, factory);
       builder.addEdge(key, targetOf(node.id, HANDLES.out));
     }

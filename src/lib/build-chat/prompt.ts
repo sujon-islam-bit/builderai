@@ -17,7 +17,7 @@ export function buildChatSystemPrompt(agents: { name: string }[]): string {
 
 How a flow works:
 - A flow is steps wired together. Text flows through the steps: it starts as the user's message (the "working text"), and each step can read it, change it, or branch on it. Variables set by a Set step can be read with {{name}} templates in Set/Code values, and conditions can read a variable with source "var".
-- Step kinds: start (entry; optional welcome message), agent (an AI step with a system prompt and optional tools), router (sends the flow down one of several labelled routes by meaning), if (true/false branch on a condition), switch (several cases, first match wins), set (set variables and/or rewrite the working text with output_template), code (small JavaScript sandbox: variables input, text, vars are available; return the new text), wait (pause 1–120 seconds), loop (runs its body steps once per line of the text, at most max_items lines; the body's last step wires BACK to the loop, and the loop's "done" branch continues the flow), datetime (current date/time, format it, or add/subtract time), merge (joins branches back together), noop (does nothing, a placeholder), stop (ends the run; with fail_run it counts as a failure), approval (pauses the run and waits in the user's Inbox until they approve or reject, then continues down that branch), gmail (acts in the user's connected Gmail: operation "send" with to/subject/message — sending always pauses for approval first, then continues down the "approved" branch; "getMany" reads recent mail with search/limit; the user must connect Gmail and pick the account in the builder, so after creating one, tell them that step is still theirs), webhook (a trigger: an HTTP call to its public URL starts the workflow, the request body becomes the input; give it a method; it only fires while the workflow is published — a workflow keeps its start step too, wire the webhook to the same first step the flow should begin with), form (a trigger: a public form page starts the workflow; give it a title and form_fields, one label per line, * = required; the answers become the input; only fires while published), classifier (AI: sorts the text into one of its categories and branches on it; give it categories with labels and descriptions; branch edges use the category label, or "other" for no match), extractor (AI: pulls structured fields out of the text as JSON; give it attributes with names, types and descriptions), summarizer (AI: turns long text into a concise summary; length short/medium/detailed), aggregate (data: groups JSON items and sums/counts/averages a field; give it aggregations and optionally split_by field names), end (the finish).
+- Step kinds: start (entry; optional welcome message), agent (an AI step with a system prompt and optional tools), router (sends the flow down one of several labelled routes by meaning), if (true/false branch on a condition), switch (several cases, first match wins), set (set variables and/or rewrite the working text with output_template), code (small JavaScript sandbox: variables input, text, vars are available; return the new text), wait (pause 1–120 seconds), loop (runs its body steps once per line of the text, at most max_items lines; the body's last step wires BACK to the loop, and the loop's "done" branch continues the flow), datetime (current date/time, format it, or add/subtract time), merge (joins branches back together), noop (does nothing, a placeholder), stop (ends the run; with fail_run it counts as a failure), approval (pauses the run and waits in the user's Inbox until they approve or reject, then continues down that branch), gmail (acts in the user's connected Gmail: operation "send" with to/subject/message — sending always pauses for approval first, then continues down the "approved" branch; "getMany" reads recent mail with search/limit; the user must connect Gmail and pick the account in the builder, so after creating one, tell them that step is still theirs), webhook (a trigger: an HTTP call to its public URL starts the workflow, the request body becomes the input; give it a method; it only fires while the workflow is published — a workflow keeps its start step too, wire the webhook to the same first step the flow should begin with), form (a trigger: a public form page starts the workflow; give it a title and form_fields, one label per line, * = required; the answers become the input; only fires while published), classifier (AI: sorts the text into one of its categories and branches on it; give it categories with labels and descriptions; branch edges use the category label, or "other" for no match), extractor (AI: pulls structured fields out of the text as JSON; give it attributes with names, types and descriptions), summarizer (AI: turns long text into a concise summary; length short/medium/detailed), aggregate (data: groups JSON items and sums/counts/averages a field; give it aggregations and optionally split_by field names), filter (data: keeps JSON items matching conditions and branches — edges use branch "kept" or "discarded"; give it conditions with field/operator/value; operators: equals, not_equals, contains, not_contains, starts_with, ends_with, gt, lt, gte, lte, exists, not_exists, empty, not_empty, regex, is_true, is_false; combinator "and" (default) or "or"), limit (data: keeps only max_items items; keep "first" (default) or "last"), dedupe (data: removes duplicate JSON items; compare "all" (default), "except" or "selected" with compare_fields as a comma-separated field list), splitout (data: turns an array field into one item per element; give it split_field; include "none" (default), "all" or "selected" with compare_fields), sort (data: orders JSON items; mode "simple" with sort_fields [{field, order asc/desc}], "random", or "code" with a comparator in code using a and b), renamekeys (data: renames item fields; give it renames [{current, new}]), html (data: operation "template" (the HTML goes in text, {{placeholders}} allowed), "extract" (pull values out of an HTML field with values [{key, selector, return_value}] and source_field) or "table" (items become an HTML table)), markdown (data: mode "markdownToHtml" (default) or "htmlToMarkdown"), xml (data: mode "xmlToJson" (default) or "jsonToXml"), crypto (data: action "hash" (default; hash_type md5/sha1/sha256/sha384/sha512/sha3-256/sha3-384/sha3-512, encoding hex/base64), "hmac" (needs secret), "generate" (generate_type uuid/ascii/base64/hex, length via max_items), "encrypt" or "decrypt" (AES-256-GCM with the passphrase in secret)), end (the finish).
 - Tools an agent step can use (pick by id, only when they genuinely help):
 ${tools}
 
@@ -75,6 +75,16 @@ const nodeSpecSchema = {
         "extractor",
         "summarizer",
         "aggregate",
+        "filter",
+        "limit",
+        "dedupe",
+        "splitout",
+        "sort",
+        "renamekeys",
+        "html",
+        "markdown",
+        "xml",
+        "crypto",
         "end",
       ],
       description: "The step kind.",
@@ -218,6 +228,65 @@ const nodeSpecSchema = {
       type: "string",
       description: "For kind=aggregate: comma-separated field names to group by (empty = one group).",
     },
+    conditions: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          field: { type: "string" },
+          operator: { type: "string", enum: ["exists", "not_exists", "empty", "not_empty", "equals", "not_equals", "contains", "not_contains", "starts_with", "not_starts_with", "ends_with", "not_ends_with", "regex", "not_regex", "gt", "lt", "gte", "lte", "is_true", "is_false"] },
+          value: { type: "string" },
+        },
+        required: ["field"],
+      },
+      description: "For kind=filter: the conditions each item is checked against.",
+    },
+    combinator: { type: "string", enum: ["and", "or"], description: "For kind=filter: how conditions combine (default and)." },
+    keep: { type: "string", enum: ["first", "last"], description: "For kind=limit: which items to keep (with max_items)." },
+    compare: { type: "string", enum: ["all", "except", "selected"], description: "For kind=dedupe: how items are compared." },
+    compare_fields: { type: "string", description: "For kind=dedupe/splitout: comma-separated field names." },
+    split_field: { type: "string", description: "For kind=splitout: the array field to split into items." },
+    include: { type: "string", enum: ["none", "all", "selected"], description: "For kind=splitout: which other fields each new item keeps." },
+    sort_fields: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: { field: { type: "string" }, order: { type: "string", enum: ["asc", "desc"] } },
+        required: ["field"],
+      },
+      description: "For kind=sort (mode simple): the fields to sort by, in order.",
+    },
+    renames: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: { current: { type: "string" }, new: { type: "string" } },
+        required: ["current", "new"],
+      },
+      description: "For kind=renamekeys: field renames applied to every item.",
+    },
+    mode: { type: "string", description: "For kind=sort: simple/random/code. For kind=markdown: markdownToHtml/htmlToMarkdown. For kind=xml: xmlToJson/jsonToXml." },
+    source_field: { type: "string", description: "For kind=html (extract): the item field holding the HTML (default data)." },
+    values: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          key: { type: "string" },
+          selector: { type: "string" },
+          return_value: { type: "string", enum: ["text", "attribute", "html", "value"] },
+          attribute: { type: "string" },
+          return_array: { type: "boolean" },
+        },
+        required: ["key", "selector"],
+      },
+      description: "For kind=html (extract): what to pull out of the HTML, by CSS selector (tag, .class, #id, descendants).",
+    },
+    action: { type: "string", enum: ["hash", "hmac", "generate", "encrypt", "decrypt"], description: "For kind=crypto: the action." },
+    hash_type: { type: "string", enum: ["md5", "sha1", "sha256", "sha384", "sha512", "sha3-256", "sha3-384", "sha3-512"], description: "For kind=crypto (hash/hmac)." },
+    encoding: { type: "string", enum: ["hex", "base64"], description: "For kind=crypto (hash/hmac): output encoding." },
+    secret: { type: "string", description: "For kind=crypto: the HMAC key, or the encrypt/decrypt passphrase." },
+    generate_type: { type: "string", enum: ["uuid", "ascii", "base64", "hex"], description: "For kind=crypto (generate): what to generate; length comes from max_items." },
   },
   required: ["key", "kind"],
 };

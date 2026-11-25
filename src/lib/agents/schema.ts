@@ -34,6 +34,10 @@ export const HANDLES = {
   rejected: "rejected",
   /** Text Classifier: no category matched and the 'Other' branch is on */
   other: "other",
+  /** Filter node: items that pass the conditions */
+  kept: "kept",
+  /** Filter node: items that do not pass */
+  discarded: "discarded",
 } as const;
 
 const label = z.string().trim().min(1, "Label is required").max(80);
@@ -383,6 +387,183 @@ export const aggregateNodeDataSchema = z.object({
 });
 export type AggregateNodeData = z.infer<typeof aggregateNodeDataSchema>;
 
+
+/* — Data transformation batch (item 3, studied from n8n 2026-11-25) — */
+
+export const FILTER_OPERATORS = [
+  "exists", "not_exists", "empty", "not_empty",
+  "equals", "not_equals", "contains", "not_contains",
+  "starts_with", "not_starts_with", "ends_with", "not_ends_with",
+  "regex", "not_regex",
+  "gt", "lt", "gte", "lte",
+  "is_true", "is_false",
+  "len_equals", "len_not_equals", "len_gt", "len_lt", "len_gte", "len_lte",
+] as const;
+export type FilterOperator = (typeof FILTER_OPERATORS)[number];
+
+export const filterConditionSchema = z.object({
+  field: z.string().max(120).default(""),
+  operator: z.enum(FILTER_OPERATORS).default("equals"),
+  value: z.string().max(2000).default(""),
+});
+export type FilterCondition = z.infer<typeof filterConditionSchema>;
+
+export const filterNodeDataSchema = z.object({
+  ...noteFields,
+  label,
+  source: textSourceSchema.default("text"),
+  varName: z.string().max(60).default(""),
+  conditions: z.array(filterConditionSchema).min(1).max(20),
+  combinator: z.enum(["and", "or"]).default("and"),
+  ignoreCase: z.boolean().default(true),
+  convertTypes: z.boolean().default(false),
+});
+export type FilterNodeData = z.infer<typeof filterNodeDataSchema>;
+
+export const limitNodeDataSchema = z.object({
+  ...noteFields,
+  label,
+  source: textSourceSchema.default("text"),
+  varName: z.string().max(60).default(""),
+  maxItems: z.number().int().min(1).max(100000).default(1),
+  keep: z.enum(["first", "last"]).default("first"),
+});
+export type LimitNodeData = z.infer<typeof limitNodeDataSchema>;
+
+export const dedupeNodeDataSchema = z.object({
+  ...noteFields,
+  label,
+  source: textSourceSchema.default("text"),
+  varName: z.string().max(60).default(""),
+  /** How items are compared (n8n's current-input operation) */
+  compare: z.enum(["all", "except", "selected"]).default("all"),
+  /** Comma-separated field names for "except" / "selected" */
+  fields: z.string().max(500).default(""),
+});
+export type DedupeNodeData = z.infer<typeof dedupeNodeDataSchema>;
+
+export const splitoutNodeDataSchema = z.object({
+  ...noteFields,
+  label,
+  source: textSourceSchema.default("text"),
+  varName: z.string().max(60).default(""),
+  /** The array field to split into one item per element */
+  field: z.string().max(120).default(""),
+  include: z.enum(["none", "all", "selected"]).default("none"),
+  includeFields: z.string().max(500).default(""),
+  destinationField: z.string().max(120).default(""),
+  disableDotNotation: z.boolean().default(false),
+});
+export type SplitoutNodeData = z.infer<typeof splitoutNodeDataSchema>;
+
+export const sortFieldSchema = z.object({
+  field: z.string().max(120).default(""),
+  order: z.enum(["asc", "desc"]).default("asc"),
+});
+export type SortField = z.infer<typeof sortFieldSchema>;
+
+export const sortNodeDataSchema = z.object({
+  ...noteFields,
+  label,
+  source: textSourceSchema.default("text"),
+  varName: z.string().max(60).default(""),
+  mode: z.enum(["simple", "random", "code"]).default("simple"),
+  fields: z.array(sortFieldSchema).max(10).default([]),
+  /** Comparator code for "code" mode: runs with `a` and `b` items, must return a number */
+  code: z.string().max(8000).default(""),
+  disableDotNotation: z.boolean().default(false),
+});
+export type SortNodeData = z.infer<typeof sortNodeDataSchema>;
+
+export const renameKeySchema = z.object({
+  current: z.string().max(120).default(""),
+  new: z.string().max(120).default(""),
+});
+export type RenameKey = z.infer<typeof renameKeySchema>;
+
+export const renameRegexSchema = z.object({
+  pattern: z.string().max(500).default(""),
+  replace: z.string().max(200).default(""),
+  caseInsensitive: z.boolean().default(false),
+  maxDepth: z.number().int().min(-1).max(20).default(-1),
+});
+export type RenameRegex = z.infer<typeof renameRegexSchema>;
+
+export const renamekeysNodeDataSchema = z.object({
+  ...noteFields,
+  label,
+  source: textSourceSchema.default("text"),
+  varName: z.string().max(60).default(""),
+  keys: z.array(renameKeySchema).max(30).default([]),
+  regexes: z.array(renameRegexSchema).max(10).default([]),
+});
+export type RenamekeysNodeData = z.infer<typeof renamekeysNodeDataSchema>;
+
+export const htmlValueSchema = z.object({
+  key: z.string().max(120).default(""),
+  selector: z.string().max(300).default(""),
+  returnValue: z.enum(["text", "attribute", "html", "value"]).default("text"),
+  attribute: z.string().max(120).default(""),
+  returnArray: z.boolean().default(false),
+});
+export type HtmlValue = z.infer<typeof htmlValueSchema>;
+
+export const htmlNodeDataSchema = z.object({
+  ...noteFields,
+  label,
+  source: textSourceSchema.default("text"),
+  varName: z.string().max(60).default(""),
+  operation: z.enum(["template", "extract", "table"]).default("template"),
+  /** The HTML template (template operation; {{placeholders}} are filled from the run) */
+  html: z.string().max(20000).default(""),
+  /** Input field holding the HTML (extract operation) */
+  sourceField: z.string().max(120).default("data"),
+  values: z.array(htmlValueSchema).max(20).default([]),
+  capitalizeHeaders: z.boolean().default(false),
+  caption: z.string().max(300).default(""),
+  trimValues: z.boolean().default(true),
+});
+export type HtmlNodeData = z.infer<typeof htmlNodeDataSchema>;
+
+export const markdownNodeDataSchema = z.object({
+  ...noteFields,
+  label,
+  source: textSourceSchema.default("text"),
+  varName: z.string().max(60).default(""),
+  mode: z.enum(["htmlToMarkdown", "markdownToHtml"]).default("markdownToHtml"),
+});
+export type MarkdownNodeData = z.infer<typeof markdownNodeDataSchema>;
+
+export const xmlNodeDataSchema = z.object({
+  ...noteFields,
+  label,
+  source: textSourceSchema.default("text"),
+  varName: z.string().max(60).default(""),
+  mode: z.enum(["xmlToJson", "jsonToXml"]).default("xmlToJson"),
+  attributeKey: z.string().max(10).default("$"),
+  charKey: z.string().max(10).default("_"),
+  rootName: z.string().max(120).default("root"),
+});
+export type XmlNodeData = z.infer<typeof xmlNodeDataSchema>;
+
+export const CRYPTO_HASH_TYPES = ["md5", "sha1", "sha256", "sha384", "sha512", "sha3-256", "sha3-384", "sha3-512"] as const;
+export type CryptoHashType = (typeof CRYPTO_HASH_TYPES)[number];
+
+export const cryptoNodeDataSchema = z.object({
+  ...noteFields,
+  label,
+  source: textSourceSchema.default("text"),
+  varName: z.string().max(60).default(""),
+  action: z.enum(["hash", "hmac", "generate", "encrypt", "decrypt"]).default("hash"),
+  hashType: z.enum(CRYPTO_HASH_TYPES).default("sha256"),
+  encoding: z.enum(["hex", "base64"]).default("hex"),
+  /** HMAC key, or the passphrase for Encrypt / Decrypt */
+  secret: z.string().max(2000).default(""),
+  generateType: z.enum(["uuid", "ascii", "base64", "hex"]).default("uuid"),
+  length: z.number().int().min(8).max(512).default(32),
+});
+export type CryptoNodeData = z.infer<typeof cryptoNodeDataSchema>;
+
 const nodeBase = { id: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/, "Invalid node id"), position };
 
 export const graphNodeSchema = z.discriminatedUnion("type", [
@@ -409,6 +590,16 @@ export const graphNodeSchema = z.discriminatedUnion("type", [
   z.object({ ...nodeBase, type: z.literal("extractor"), data: infoExtractorNodeDataSchema }),
   z.object({ ...nodeBase, type: z.literal("summarizer"), data: summarizerNodeDataSchema }),
   z.object({ ...nodeBase, type: z.literal("aggregate"), data: aggregateNodeDataSchema }),
+  z.object({ ...nodeBase, type: z.literal("filter"), data: filterNodeDataSchema }),
+  z.object({ ...nodeBase, type: z.literal("limit"), data: limitNodeDataSchema }),
+  z.object({ ...nodeBase, type: z.literal("dedupe"), data: dedupeNodeDataSchema }),
+  z.object({ ...nodeBase, type: z.literal("splitout"), data: splitoutNodeDataSchema }),
+  z.object({ ...nodeBase, type: z.literal("sort"), data: sortNodeDataSchema }),
+  z.object({ ...nodeBase, type: z.literal("renamekeys"), data: renamekeysNodeDataSchema }),
+  z.object({ ...nodeBase, type: z.literal("html"), data: htmlNodeDataSchema }),
+  z.object({ ...nodeBase, type: z.literal("markdown"), data: markdownNodeDataSchema }),
+  z.object({ ...nodeBase, type: z.literal("xml"), data: xmlNodeDataSchema }),
+  z.object({ ...nodeBase, type: z.literal("crypto"), data: cryptoNodeDataSchema }),
 ]);
 
 export const graphEdgeSchema = z.object({
@@ -483,6 +674,16 @@ export type NodeDataByKind = {
   extractor: InfoExtractorNodeData;
   summarizer: SummarizerNodeData;
   aggregate: AggregateNodeData;
+  filter: FilterNodeData;
+  limit: LimitNodeData;
+  dedupe: DedupeNodeData;
+  splitout: SplitoutNodeData;
+  sort: SortNodeData;
+  renamekeys: RenamekeysNodeData;
+  html: HtmlNodeData;
+  markdown: MarkdownNodeData;
+  xml: XmlNodeData;
+  crypto: CryptoNodeData;
 };
 
 /**

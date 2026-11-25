@@ -31,6 +31,16 @@ export const NODE_ACCENTS: Record<NodeKind, { tile: string; ring: string; label:
   extractor: { tile: "bg-emerald-600/12 text-emerald-700 dark:text-emerald-400", ring: "border-emerald-600/40", label: "Information Extractor", plain: "text-emerald-700 dark:text-emerald-400" },
   summarizer: { tile: "bg-amber-500/12 text-amber-700 dark:text-amber-400", ring: "border-amber-500/40", label: "Summarize Text", plain: "text-amber-700 dark:text-amber-400" },
   aggregate: { tile: "bg-stone-500/15 text-stone-600 dark:text-stone-300", ring: "border-stone-500/40", label: "Summarize", plain: "text-stone-600 dark:text-stone-300" },
+  filter: { tile: "bg-sky-500/12 text-sky-600 dark:text-sky-400", ring: "border-sky-500/40", label: "Filter", plain: "text-sky-600 dark:text-sky-400" },
+  limit: { tile: "bg-teal-500/12 text-teal-600 dark:text-teal-400", ring: "border-teal-500/40", label: "Limit", plain: "text-teal-600 dark:text-teal-400" },
+  dedupe: { tile: "bg-cyan-500/12 text-cyan-600 dark:text-cyan-400", ring: "border-cyan-500/40", label: "Remove Duplicates", plain: "text-cyan-600 dark:text-cyan-400" },
+  splitout: { tile: "bg-indigo-500/12 text-indigo-600 dark:text-indigo-400", ring: "border-indigo-500/40", label: "Split Out", plain: "text-indigo-600 dark:text-indigo-400" },
+  sort: { tile: "bg-blue-500/12 text-blue-600 dark:text-blue-400", ring: "border-blue-500/40", label: "Sort", plain: "text-blue-600 dark:text-blue-400" },
+  renamekeys: { tile: "bg-slate-500/12 text-slate-600 dark:text-slate-300", ring: "border-slate-500/40", label: "Rename Keys", plain: "text-slate-600 dark:text-slate-300" },
+  html: { tile: "bg-orange-500/12 text-orange-600 dark:text-orange-400", ring: "border-orange-500/40", label: "HTML", plain: "text-orange-600 dark:text-orange-400" },
+  markdown: { tile: "bg-neutral-500/12 text-neutral-600 dark:text-neutral-300", ring: "border-neutral-500/40", label: "Markdown", plain: "text-neutral-600 dark:text-neutral-300" },
+  xml: { tile: "bg-lime-600/12 text-lime-700 dark:text-lime-400", ring: "border-lime-600/40", label: "XML", plain: "text-lime-700 dark:text-lime-400" },
+  crypto: { tile: "bg-rose-500/12 text-rose-600 dark:text-rose-400", ring: "border-rose-500/40", label: "Crypto", plain: "text-rose-600 dark:text-rose-400" },
 };
 
 interface BaseNodeProps {

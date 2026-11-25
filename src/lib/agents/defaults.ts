@@ -23,6 +23,16 @@ import type {
   SwitchNodeData,
   ToolNodeData,
   AggregateNodeData,
+  CryptoNodeData,
+  DedupeNodeData,
+  FilterNodeData,
+  HtmlNodeData,
+  LimitNodeData,
+  MarkdownNodeData,
+  RenamekeysNodeData,
+  SortNodeData,
+  SplitoutNodeData,
+  XmlNodeData,
   InfoExtractorNodeData,
   SummarizerNodeData,
   TextClassifierNodeData,
@@ -238,6 +248,97 @@ export function defaultAggregateData(overrides: Partial<AggregateNodeData> = {})
   };
 }
 
+export function defaultFilterData(overrides: Partial<FilterNodeData> = {}): FilterNodeData {
+  return {
+    label: "Filter",
+    source: "text",
+    varName: "",
+    conditions: [{ field: "", operator: "equals", value: "" }],
+    combinator: "and",
+    ignoreCase: true,
+    convertTypes: false,
+    ...overrides,
+  };
+}
+
+export function defaultLimitData(overrides: Partial<LimitNodeData> = {}): LimitNodeData {
+  return { label: "Limit", source: "text", varName: "", maxItems: 1, keep: "first", ...overrides };
+}
+
+export function defaultDedupeData(overrides: Partial<DedupeNodeData> = {}): DedupeNodeData {
+  return { label: "Remove Duplicates", source: "text", varName: "", compare: "all", fields: "", ...overrides };
+}
+
+export function defaultSplitoutData(overrides: Partial<SplitoutNodeData> = {}): SplitoutNodeData {
+  return {
+    label: "Split Out",
+    source: "text",
+    varName: "",
+    field: "",
+    include: "none",
+    includeFields: "",
+    destinationField: "",
+    disableDotNotation: false,
+    ...overrides,
+  };
+}
+
+export function defaultSortData(overrides: Partial<SortNodeData> = {}): SortNodeData {
+  return {
+    label: "Sort",
+    source: "text",
+    varName: "",
+    mode: "simple",
+    fields: [{ field: "", order: "asc" }],
+    code: "",
+    disableDotNotation: false,
+    ...overrides,
+  };
+}
+
+export function defaultRenamekeysData(overrides: Partial<RenamekeysNodeData> = {}): RenamekeysNodeData {
+  return { label: "Rename Keys", source: "text", varName: "", keys: [{ current: "", new: "" }], regexes: [], ...overrides };
+}
+
+export function defaultHtmlData(overrides: Partial<HtmlNodeData> = {}): HtmlNodeData {
+  return {
+    label: "HTML",
+    source: "text",
+    varName: "",
+    operation: "template",
+    html: "",
+    sourceField: "data",
+    values: [],
+    capitalizeHeaders: false,
+    caption: "",
+    trimValues: true,
+    ...overrides,
+  };
+}
+
+export function defaultMarkdownData(overrides: Partial<MarkdownNodeData> = {}): MarkdownNodeData {
+  return { label: "Markdown", source: "text", varName: "", mode: "markdownToHtml", ...overrides };
+}
+
+export function defaultXmlData(overrides: Partial<XmlNodeData> = {}): XmlNodeData {
+  return { label: "XML", source: "text", varName: "", mode: "xmlToJson", attributeKey: "$", charKey: "_", rootName: "root", ...overrides };
+}
+
+export function defaultCryptoData(overrides: Partial<CryptoNodeData> = {}): CryptoNodeData {
+  return {
+    label: "Crypto",
+    source: "text",
+    varName: "",
+    action: "hash",
+    hashType: "sha256",
+    encoding: "hex",
+    secret: "",
+    generateType: "uuid",
+    length: 32,
+    ...overrides,
+  };
+}
+
 /** Build a node of any kind with sensible defaults (used by the palette drop handler). */
 export function createNode(
   kind: NodeKind,
@@ -292,6 +393,26 @@ export function createNode(
       return { id, type: "summarizer", position, data: defaultSummarizerData() };
     case "aggregate":
       return { id, type: "aggregate", position, data: defaultAggregateData() };
+    case "filter":
+      return { id, type: "filter", position, data: defaultFilterData() };
+    case "limit":
+      return { id, type: "limit", position, data: defaultLimitData() };
+    case "dedupe":
+      return { id, type: "dedupe", position, data: defaultDedupeData() };
+    case "splitout":
+      return { id, type: "splitout", position, data: defaultSplitoutData() };
+    case "sort":
+      return { id, type: "sort", position, data: defaultSortData() };
+    case "renamekeys":
+      return { id, type: "renamekeys", position, data: defaultRenamekeysData() };
+    case "html":
+      return { id, type: "html", position, data: defaultHtmlData() };
+    case "markdown":
+      return { id, type: "markdown", position, data: defaultMarkdownData() };
+    case "xml":
+      return { id, type: "xml", position, data: defaultXmlData() };
+    case "crypto":
+      return { id, type: "crypto", position, data: defaultCryptoData() };
   }
 }
 
