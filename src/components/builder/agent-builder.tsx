@@ -866,6 +866,7 @@ function BuilderInner({ agent, initialGraph }: AgentBuilderProps) {
                 <ScrollArea className="h-full w-[min(100%,360px)]">
                   <div className="p-4">
                     <ConfigPanel
+                      agentId={agent.id}
                       selected={selected}
                       nodes={nodes}
                       edges={edges}
@@ -911,6 +912,7 @@ function BuilderInner({ agent, initialGraph }: AgentBuilderProps) {
           configPanel={
             <ConfigPanel
               bare
+              agentId={agent.id}
               selected={settingsNode}
               nodes={nodes}
               edges={edges}

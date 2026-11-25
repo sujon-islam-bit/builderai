@@ -21,6 +21,10 @@ export interface RuntimeContext {
   /** Human approval resume: enter the graph at this node's chosen output
    * instead of at Start (the run state comes from the pause snapshot). */
   resume?: { nodeId: string; handle: string };
+  /** Trigger entry: enter the graph at this trigger node (Webhook / Form)
+   * instead of at Start. The trigger node itself is not a step — the run's
+   * input flows through its output edge, exactly like Start. */
+  entryNodeId?: string;
   /** The run owner's user id — integration nodes (Gmail) act through the
    * owner's connected accounts. */
   userId?: string;

@@ -7,6 +7,7 @@ import type {
   CodeNodeData,
   DatetimeNodeData,
   EndNodeData,
+  FormNodeData,
   GmailNodeData,
   GraphEdge,
   GraphNode,
@@ -22,6 +23,7 @@ import type {
   SwitchNodeData,
   ToolNodeData,
   WaitNodeData,
+  WebhookNodeData,
 } from "./schema";
 import { HANDLES } from "./schema";
 
@@ -155,6 +157,14 @@ export function defaultGmailData(overrides: Partial<GmailNodeData> = {}): GmailN
   };
 }
 
+export function defaultWebhookData(overrides: Partial<WebhookNodeData> = {}): WebhookNodeData {
+  return { label: "Webhook", method: "POST", ...overrides };
+}
+
+export function defaultFormData(overrides: Partial<FormNodeData> = {}): FormNodeData {
+  return { label: "Form", title: "", fieldsText: "Name\nEmail\nMessage", ...overrides };
+}
+
 /** Build a node of any kind with sensible defaults (used by the palette drop handler). */
 export function createNode(
   kind: NodeKind,
@@ -197,6 +207,10 @@ export function createNode(
       return { id, type: "approval", position, data: defaultApprovalData() };
     case "gmail":
       return { id, type: "gmail", position, data: defaultGmailData() };
+    case "webhook":
+      return { id, type: "webhook", position, data: defaultWebhookData() };
+    case "form":
+      return { id, type: "form", position, data: defaultFormData() };
   }
 }
 

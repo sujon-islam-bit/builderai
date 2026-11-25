@@ -50,6 +50,24 @@ export const startNodeDataSchema = z.object({
   welcomeMessage: z.string().max(500).default(""),
 });
 
+export const WEBHOOK_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
+
+export const webhookNodeDataSchema = z.object({
+  ...noteFields,
+  label,
+  /** HTTP method the public webhook URL answers to */
+  method: z.enum(WEBHOOK_METHODS).default("POST"),
+});
+
+export const formNodeDataSchema = z.object({
+  ...noteFields,
+  label,
+  /** Heading shown on the public form page */
+  title: z.string().max(200).default(""),
+  /** One field label per line (max 8). A label ending in * is required. */
+  fieldsText: z.string().max(1000).default(""),
+});
+
 export const agentNodeDataSchema = z.object({
   ...noteFields,
   label,
@@ -286,6 +304,8 @@ export const graphNodeSchema = z.discriminatedUnion("type", [
   z.object({ ...nodeBase, type: z.literal("stop"), data: stopNodeDataSchema }),
   z.object({ ...nodeBase, type: z.literal("approval"), data: approvalNodeDataSchema }),
   z.object({ ...nodeBase, type: z.literal("gmail"), data: gmailNodeDataSchema }),
+  z.object({ ...nodeBase, type: z.literal("webhook"), data: webhookNodeDataSchema }),
+  z.object({ ...nodeBase, type: z.literal("form"), data: formNodeDataSchema }),
 ]);
 
 export const graphEdgeSchema = z.object({
@@ -328,6 +348,8 @@ export type NoopNodeData = z.infer<typeof noopNodeDataSchema>;
 export type StopNodeData = z.infer<typeof stopNodeDataSchema>;
 export type ApprovalNodeData = z.infer<typeof approvalNodeDataSchema>;
 export type GmailNodeData = z.infer<typeof gmailNodeDataSchema>;
+export type WebhookNodeData = z.infer<typeof webhookNodeDataSchema>;
+export type FormNodeData = z.infer<typeof formNodeDataSchema>;
 export type GraphNode = z.infer<typeof graphNodeSchema>;
 export type GraphEdge = z.infer<typeof graphEdgeSchema>;
 export type GraphSettings = z.infer<typeof graphSettingsSchema>;
@@ -352,6 +374,8 @@ export type NodeDataByKind = {
   stop: StopNodeData;
   approval: ApprovalNodeData;
   gmail: GmailNodeData;
+  webhook: WebhookNodeData;
+  form: FormNodeData;
 };
 
 /**

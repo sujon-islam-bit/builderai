@@ -35,6 +35,8 @@ export interface RunOptions {
   /** Resume a run that paused for approval: enter at the approval node's
    * chosen output with the state snapshot taken when it paused. */
   resume?: { nodeId: string; handle: string; snapshot: RunSnapshot };
+  /** Trigger entry: enter at this Webhook/Form node instead of Start. */
+  entryNodeId?: string;
 }
 
 /** The serializable part of the run state, saved when a run pauses for
@@ -107,6 +109,7 @@ export async function* runAgentGraph(options: RunOptions): AsyncGenerator<RunEve
       maxToolCallsPerRun: options.maxToolCallsPerRun,
       userId: options.userId,
       resume: options.resume ? { nodeId: options.resume.nodeId, handle: options.resume.handle } : undefined,
+      entryNodeId: options.entryNodeId,
     };
 
     const compiled = compileAgentGraph(graph, ctx);

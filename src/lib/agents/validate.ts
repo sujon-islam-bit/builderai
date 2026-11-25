@@ -64,9 +64,38 @@ export function validateGraph(graph: AgentGraph): GraphIssue[] {
         }
         const out = edgesFrom(graph, node.id, HANDLES.out);
         if (out.length === 0) {
-          issues.push({ level: "error", message: "Connect the Start node to the first step.", nodeId: node.id });
+          // A workflow that starts from a Webhook/Form trigger may leave
+          // Start unwired — that only blocks chat/manual runs, so warn.
+          const hasTriggerEntry = graph.nodes.some((n) => n.type === "webhook" || n.type === "form");
+          issues.push({
+            level: hasTriggerEntry ? "warning" : "error",
+            message: "Connect the Start node to the first step.",
+            nodeId: node.id,
+          });
         } else if (out.length > 1) {
           issues.push({ level: "error", message: "Start can only connect to one node. Use a Router to branch.", nodeId: node.id });
+        }
+        break;
+      }
+      case "webhook":
+      case "form": {
+        const kindLabel = node.type === "webhook" ? "Webhook" : "Form";
+        if (incoming.length > 0) {
+          issues.push({
+            level: "error",
+            message: `Nothing can connect into the ${kindLabel} node — it starts the workflow.`,
+            nodeId: node.id,
+          });
+        }
+        const out = edgesFrom(graph, node.id, HANDLES.out);
+        if (out.length === 0) {
+          issues.push({ level: "error", message: `Connect the ${kindLabel} node to the first step.`, nodeId: node.id });
+        } else if (out.length > 1) {
+          issues.push({
+            level: "error",
+            message: `${kindLabel} can only connect to one node. Use a Router to branch.`,
+            nodeId: node.id,
+          });
         }
         break;
       }
@@ -317,10 +346,14 @@ export function validateGraph(graph: AgentGraph): GraphIssue[] {
     }
   }
 
-  // Reachability: warn about flow nodes the Start node can never reach.
+  // Reachability: warn about flow nodes no entry node can reach. Entry
+  // nodes are Start plus the trigger nodes (Webhook / Form / …).
   if (starts.length === 1) {
-    const reachable = new Set<string>([starts[0].id]);
-    const queue = [starts[0].id];
+    const entryIds = graph.nodes
+      .filter((n) => n.type === "start" || n.type === "webhook" || n.type === "form")
+      .map((n) => n.id);
+    const reachable = new Set<string>(entryIds);
+    const queue = [...entryIds];
     while (queue.length) {
       const current = queue.shift()!;
       for (const e of graph.edges) {
@@ -339,7 +372,9 @@ export function validateGraph(graph: AgentGraph): GraphIssue[] {
 
   // A flow needs at least one step that does something: an Agent, or a
   // logic block (a pure-logic flow returns the last step's text).
-  const hasWorker = graph.nodes.some((n) => n.type !== "start" && n.type !== "end" && n.type !== "tool");
+  const hasWorker = graph.nodes.some(
+    (n) => n.type !== "start" && n.type !== "end" && n.type !== "tool" && n.type !== "webhook" && n.type !== "form",
+  );
   if (!hasWorker) {
     issues.push({ level: "error", message: "Add at least one Agent or logic step." });
   }

@@ -6,7 +6,9 @@ import type { GraphSettings } from "@/lib/agents/schema";
 import { HANDLES } from "@/lib/agents/schema";
 import type { GraphIssue } from "@/lib/agents/validate";
 import { AgentConfig } from "./config/agent-config";
+import { FormConfig } from "./config/form-config";
 import { GmailConfig } from "./config/gmail-config";
+import { WebhookConfig } from "./config/webhook-config";
 import { GraphSettingsPanel } from "./config/graph-settings";
 import {
   CodeConfig,
@@ -28,6 +30,7 @@ import type { FlowEdge, FlowNode, ToolFlowNode } from "./flow-types";
 import { NODE_ACCENTS } from "./nodes/base-node";
 
 interface ConfigPanelProps {
+  agentId: string;
   selected: FlowNode | null;
   nodes: FlowNode[];
   edges: FlowEdge[];
@@ -140,6 +143,12 @@ export function ConfigPanel(props: ConfigPanelProps) {
       break;
     case "gmail":
       body = <GmailConfig data={selected.data} onChange={update} />;
+      break;
+    case "webhook":
+      body = <WebhookConfig agentId={props.agentId} nodeId={selected.id} data={selected.data} onChange={update} />;
+      break;
+    case "form":
+      body = <FormConfig agentId={props.agentId} nodeId={selected.id} data={selected.data} onChange={update} />;
       break;
   }
 

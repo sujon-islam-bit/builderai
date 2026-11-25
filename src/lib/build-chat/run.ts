@@ -35,6 +35,10 @@ export async function runAgentOnce(opts: {
   ref: string;
   input: string;
   byokClient: Anthropic | null;
+  /** Trigger entry (Webhook / Form runs): enter at this node, and record
+   * the run under this trigger name in Executions. */
+  entryNodeId?: string;
+  trigger?: string;
 }): Promise<{ ok: true; result: RunOnceResult } | { ok: false; error: string }> {
   const agent = await resolveAgentRef(opts.userId, opts.ref);
   if (!agent) return { ok: false, error: `No agent matches "${opts.ref}".` };
@@ -67,7 +71,7 @@ export async function runAgentOnce(opts: {
       agentId: agent.id,
       agentName: agent.name,
       conversationId: null,
-      trigger: "workflow",
+      trigger: opts.trigger ?? "workflow",
       status: "running",
       input: opts.input,
       steps: [],
@@ -109,6 +113,7 @@ export async function runAgentOnce(opts: {
       timeoutMs: RUN_TIMEOUT_MS,
       toolFilter,
       maxToolCallsPerRun: adminSettings.limits.maxToolCallsPerRun,
+      ...(opts.entryNodeId ? { entryNodeId: opts.entryNodeId } : {}),
       ...(opts.byokClient ? { anthropic: opts.byokClient } : {}),
     });
     let step = await run.next();
@@ -127,7 +132,7 @@ export async function runAgentOnce(opts: {
         agentId: agent.id,
         agentName: agent.name,
         conversationId: null,
-        trigger: "workflow",
+        trigger: opts.trigger ?? "workflow",
         waiting: result.waiting,
         graph,
         credit,

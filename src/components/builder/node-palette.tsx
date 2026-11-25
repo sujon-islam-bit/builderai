@@ -7,6 +7,7 @@ import {
   CalendarClockIcon,
   ChevronRightIcon,
   CircleDashedIcon,
+  ClipboardListIcon,
   CodeXmlIcon,
   GitForkIcon,
   MailIcon,
@@ -21,6 +22,7 @@ import {
   SquareIcon,
   TimerIcon,
   UserCheckIcon,
+  WebhookIcon,
   WrenchIcon,
   XIcon,
   ZapIcon,
@@ -127,6 +129,20 @@ const CATEGORIES: Category[] = [
     icon: ZapIcon,
     entries: [
       { item: { kind: "start" }, label: "Start", description: "Where a run begins", icon: PlayIcon, accentKind: "start" },
+      {
+        item: { kind: "webhook" },
+        label: "Webhook",
+        description: "Start the workflow when an HTTP call comes in",
+        icon: WebhookIcon,
+        accentKind: "webhook",
+      },
+      {
+        item: { kind: "form" },
+        label: "Form",
+        description: "Start the workflow from a public form page",
+        icon: ClipboardListIcon,
+        accentKind: "form",
+      },
     ],
   },
 ];

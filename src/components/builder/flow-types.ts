@@ -7,6 +7,7 @@ import {
   type CodeNodeData,
   type DatetimeNodeData,
   type EndNodeData,
+  type FormNodeData,
   type GmailNodeData,
   type GraphSettings,
   type IfNodeData,
@@ -21,6 +22,7 @@ import {
   type SwitchNodeData,
   type ToolNodeData,
   type WaitNodeData,
+  type WebhookNodeData,
 } from "@/lib/agents/schema";
 
 /** React Flow node types, one per canvas node kind. */
@@ -41,6 +43,8 @@ export type NoopFlowNode = Node<NoopNodeData, "noop">;
 export type StopFlowNode = Node<StopNodeData, "stop">;
 export type ApprovalFlowNode = Node<ApprovalNodeData, "approval">;
 export type GmailFlowNode = Node<GmailNodeData, "gmail">;
+export type WebhookFlowNode = Node<WebhookNodeData, "webhook">;
+export type FormFlowNode = Node<FormNodeData, "form">;
 export type FlowNode =
   | StartFlowNode
   | AgentFlowNode
@@ -58,7 +62,9 @@ export type FlowNode =
   | NoopFlowNode
   | StopFlowNode
   | ApprovalFlowNode
-  | GmailFlowNode;
+  | GmailFlowNode
+  | WebhookFlowNode
+  | FormFlowNode;
 export type FlowEdge = Edge;
 /** Drag-and-drop payload from the palette. */
 export const DND_MIME = "application/x-builderai-node";
@@ -134,6 +140,8 @@ const NODE_SIZE: Record<NodeKind, { width: number; height: number }> = {
   stop: { width: 192, height: 80 },
   approval: { width: 224, height: 130 },
   gmail: { width: 224, height: 130 },
+  webhook: { width: 224, height: 130 },
+  form: { width: 224, height: 130 },
 };
 
 /**

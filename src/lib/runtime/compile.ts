@@ -83,6 +83,9 @@ export function compileAgentGraph(graph: AgentGraph, ctx: RuntimeContext) {
 
   const start = graph.nodes.find((n) => n.type === "start");
   if (!start) throw new Error("The graph has no Start node.");
+  // A trigger-started run (Webhook / Form) enters at its trigger node
+  // instead of Start; the trigger node itself is never a compiled step.
+  const entryNode = ctx.entryNodeId ? (nodeById(graph, ctx.entryNodeId) ?? start) : start;
 
   // Only compile the nodes this segment can actually reach in the COMPILED
   // topology: LangGraph rejects unreachable nodes. An approval step ends a
@@ -94,7 +97,7 @@ export function compileAgentGraph(graph: AgentGraph, ctx: RuntimeContext) {
     ctx.resume && nodeById(graph, ctx.resume.nodeId)?.type === "gmail" && ctx.resume.handle === HANDLES.approved;
   const entryEdge = ctx.resume
     ? edgesFrom(graph, ctx.resume.nodeId, ctx.resume.handle)[0]
-    : edgesFrom(graph, start.id, HANDLES.out)[0];
+    : edgesFrom(graph, entryNode.id, HANDLES.out)[0];
   const reachable = new Set<string>();
   const queue = resumeGmailApproved ? [ctx.resume!.nodeId] : entryEdge ? [entryEdge.target] : [];
   while (queue.length) {

@@ -7,6 +7,7 @@ import {
   BrainIcon,
   CalendarClockIcon,
   CircleDashedIcon,
+  ClipboardListIcon,
   CodeXmlIcon,
   DatabaseIcon,
   GitForkIcon,
@@ -20,6 +21,7 @@ import {
   SquareIcon,
   TimerIcon,
   UserCheckIcon,
+  WebhookIcon,
   WrenchIcon,
 } from "lucide-react";
 import { memo, useEffect } from "react";
@@ -30,6 +32,7 @@ import { cn } from "@/lib/utils";
 import type {
   AgentFlowNode,
   ApprovalFlowNode,
+  FormFlowNode,
   GmailFlowNode,
   CodeFlowNode,
   DatetimeFlowNode,
@@ -45,6 +48,7 @@ import type {
   SwitchFlowNode,
   ToolFlowNode,
   WaitFlowNode,
+  WebhookFlowNode,
 } from "../flow-types";
 import { toolIcon } from "../tool-icons";
 import { BaseNode, HandleLabel } from "./base-node";
@@ -272,6 +276,33 @@ export const GmailNode = memo(function GmailNode({ id, data, selected }: NodePro
   );
 });
 
+/* ── Triggers (entry nodes: no input handle, like Start) ── */
+
+export const WebhookNode = memo(function WebhookNode({ id, data, selected }: NodeProps<WebhookFlowNode>) {
+  return (
+    <BaseNode id={id} kind="webhook" icon={WebhookIcon} title={data.label} subtitle={data.method} selected={selected} variant="icon">
+      <Handle type="source" position={Position.Right} id={HANDLES.out} />
+    </BaseNode>
+  );
+});
+
+export const FormNode = memo(function FormNode({ id, data, selected }: NodeProps<FormFlowNode>) {
+  const count = data.fieldsText.split("\n").map((l) => l.trim()).filter(Boolean).length;
+  return (
+    <BaseNode
+      id={id}
+      kind="form"
+      icon={ClipboardListIcon}
+      title={data.label}
+      subtitle={count === 1 ? "1 field" : `${count} fields`}
+      selected={selected}
+      variant="icon"
+    >
+      <Handle type="source" position={Position.Right} id={HANDLES.out} />
+    </BaseNode>
+  );
+});
+
 export const ApprovalNode = memo(function ApprovalNode({ id, data, selected }: NodeProps<ApprovalFlowNode>) {
   return (
     <BaseNode id={id} kind="approval" icon={UserCheckIcon} title={data.label} subtitle="Waits in Inbox" selected={selected} variant="icon">
@@ -429,4 +460,6 @@ export const nodeTypes = {
   stop: StopNode,
   approval: ApprovalNode,
   gmail: GmailNode,
+  webhook: WebhookNode,
+  form: FormNode,
 };

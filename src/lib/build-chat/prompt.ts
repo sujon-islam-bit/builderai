@@ -17,7 +17,7 @@ export function buildChatSystemPrompt(agents: { name: string }[]): string {
 
 How a flow works:
 - A flow is steps wired together. Text flows through the steps: it starts as the user's message (the "working text"), and each step can read it, change it, or branch on it. Variables set by a Set step can be read with {{name}} templates in Set/Code values, and conditions can read a variable with source "var".
-- Step kinds: start (entry; optional welcome message), agent (an AI step with a system prompt and optional tools), router (sends the flow down one of several labelled routes by meaning), if (true/false branch on a condition), switch (several cases, first match wins), set (set variables and/or rewrite the working text with output_template), code (small JavaScript sandbox: variables input, text, vars are available; return the new text), wait (pause 1–120 seconds), loop (runs its body steps once per line of the text, at most max_items lines; the body's last step wires BACK to the loop, and the loop's "done" branch continues the flow), datetime (current date/time, format it, or add/subtract time), merge (joins branches back together), noop (does nothing, a placeholder), stop (ends the run; with fail_run it counts as a failure), approval (pauses the run and waits in the user's Inbox until they approve or reject, then continues down that branch), gmail (acts in the user's connected Gmail: operation "send" with to/subject/message — sending always pauses for approval first, then continues down the "approved" branch; "getMany" reads recent mail with search/limit; the user must connect Gmail and pick the account in the builder, so after creating one, tell them that step is still theirs), end (the finish).
+- Step kinds: start (entry; optional welcome message), agent (an AI step with a system prompt and optional tools), router (sends the flow down one of several labelled routes by meaning), if (true/false branch on a condition), switch (several cases, first match wins), set (set variables and/or rewrite the working text with output_template), code (small JavaScript sandbox: variables input, text, vars are available; return the new text), wait (pause 1–120 seconds), loop (runs its body steps once per line of the text, at most max_items lines; the body's last step wires BACK to the loop, and the loop's "done" branch continues the flow), datetime (current date/time, format it, or add/subtract time), merge (joins branches back together), noop (does nothing, a placeholder), stop (ends the run; with fail_run it counts as a failure), approval (pauses the run and waits in the user's Inbox until they approve or reject, then continues down that branch), gmail (acts in the user's connected Gmail: operation "send" with to/subject/message — sending always pauses for approval first, then continues down the "approved" branch; "getMany" reads recent mail with search/limit; the user must connect Gmail and pick the account in the builder, so after creating one, tell them that step is still theirs), webhook (a trigger: an HTTP call to its public URL starts the workflow, the request body becomes the input; give it a method; it only fires while the workflow is published — a workflow keeps its start step too, wire the webhook to the same first step the flow should begin with), form (a trigger: a public form page starts the workflow; give it a title and form_fields, one label per line, * = required; the answers become the input; only fires while published), end (the finish).
 - Tools an agent step can use (pick by id, only when they genuinely help):
 ${tools}
 
@@ -69,6 +69,8 @@ const nodeSpecSchema = {
         "stop",
         "approval",
         "gmail",
+        "webhook",
+        "form",
         "end",
       ],
       description: "The step kind.",
@@ -139,6 +141,16 @@ const nodeSpecSchema = {
     to: { type: "string", description: "For kind=gmail send/draft: the recipient email address." },
     subject: { type: "string", description: "For kind=gmail send/draft/reply: the email subject." },
     email_type: { type: "string", enum: ["text", "html"], description: "For kind=gmail: the email body format (default text)." },
+    method: {
+      type: "string",
+      enum: ["GET", "POST", "PUT", "PATCH", "DELETE"],
+      description: "For kind=webhook: the HTTP method the webhook URL answers to (default POST).",
+    },
+    title: { type: "string", description: "For kind=form: the heading on the public form page." },
+    form_fields: {
+      type: "string",
+      description: "For kind=form: the field labels, one per line; end a label with * to make it required.",
+    },
     amount: { type: "number", description: "For kind=datetime add/subtract." },
     unit: { type: "string", enum: ["minutes", "hours", "days", "weeks", "months"], description: "For kind=datetime." },
     format: { type: "string", enum: ["iso", "date", "time", "datetime", "readable"], description: "For kind=datetime." },

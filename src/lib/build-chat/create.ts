@@ -6,6 +6,7 @@ import {
   defaultAgentData,
   defaultApprovalData,
   defaultCodeData,
+  defaultFormData,
   defaultGmailData,
   defaultDatetimeData,
   defaultIfData,
@@ -15,9 +16,17 @@ import {
   defaultStopData,
   defaultSwitchData,
   defaultWaitData,
+  defaultWebhookData,
   edge,
 } from "@/lib/agents/defaults";
-import { GMAIL_OPERATIONS, HANDLES, parseAgentGraph, type AgentGraph, type GraphNode } from "@/lib/agents/schema";
+import {
+  GMAIL_OPERATIONS,
+  HANDLES,
+  parseAgentGraph,
+  WEBHOOK_METHODS,
+  type AgentGraph,
+  type GraphNode,
+} from "@/lib/agents/schema";
 import { validateGraph } from "@/lib/agents/validate";
 import { agentLimitError } from "@/lib/billing";
 import { prisma } from "@/lib/prisma";
@@ -116,6 +125,11 @@ export interface WorkflowNodeSpec {
   to?: string;
   subject?: string;
   email_type?: string;
+  /** Webhook trigger: HTTP method (GET/POST/PUT/PATCH/DELETE) */
+  method?: string;
+  /** Form trigger: page title + field labels, one per line (* = required) */
+  title?: string;
+  form_fields?: string;
 }
 
 export interface WorkflowEdgeSpec {
@@ -164,6 +178,8 @@ const NODE_KINDS = [
   "stop",
   "approval",
   "gmail",
+  "webhook",
+  "form",
   "end",
 ] as const;
 
@@ -408,6 +424,29 @@ export function buildGraphFromSpec(
             subject: (n.subject ?? "").slice(0, 500),
             message: (n.message ?? "").slice(0, 5_000),
             emailType: n.email_type === "html" ? "html" : "text",
+          }),
+        });
+        break;
+      case "webhook":
+        nodes.push({
+          id: n.key,
+          type: "webhook",
+          position: pos,
+          data: defaultWebhookData({
+            label: (n.label || "Webhook").slice(0, 60),
+            method: pick(n.method, WEBHOOK_METHODS, "POST"),
+          }),
+        });
+        break;
+      case "form":
+        nodes.push({
+          id: n.key,
+          type: "form",
+          position: pos,
+          data: defaultFormData({
+            label: (n.label || "Form").slice(0, 60),
+            title: (n.title ?? "").slice(0, 200),
+            fieldsText: (n.form_fields ?? "Name\nEmail\nMessage").slice(0, 1000),
           }),
         });
         break;
