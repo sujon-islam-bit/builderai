@@ -223,6 +223,17 @@ export function BuildChat({
   }, [messages]);
 
   const openChat = chatList.find((c) => c.id === chatId) ?? null;
+
+  /** The header "+" (n8n's new-conversation button): reset to a fresh chat
+   * in place — a plain link to /build never remounts this component, so the
+   * old conversation would stay on screen. */
+  function startNewChat() {
+    setChatId(null);
+    setMessages([]);
+    setDraft("");
+    setError(null);
+    window.history.replaceState(null, "", space ? `/build?space=${space}` : "/build");
+  }
   const visibleChats = chatList.filter((c) => c.title.toLowerCase().includes(historySearch.toLowerCase()));
   const empty = messages.length === 0;
 
@@ -417,13 +428,14 @@ export function BuildChat({
             </div>
           </DropdownMenuContent>
         </DropdownMenu>
-        <Link
-          href="/build"
+        <button
+          type="button"
+          onClick={startNewChat}
           aria-label="New chat"
           className="ml-auto flex size-9 shrink-0 items-center justify-center rounded-full border hover:bg-muted"
         >
           <PlusIcon className="size-4" />
-        </Link>
+        </button>
       </div>
 
       {/* Messages */}
