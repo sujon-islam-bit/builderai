@@ -3,7 +3,7 @@
 import { MoreHorizontalIcon, SparklesIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   DropdownMenu,
@@ -31,6 +31,10 @@ export function BuildHistoryList({ chats: initial }: { chats: BuildChatSummary[]
   const [search, setSearch] = useState("");
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
+  const renameFocused = useRef(false);
+  const focusRenameInput = useCallback((el: HTMLInputElement | null) => {
+      if (el) setTimeout(() => { el.focus(); el.select(); }, 60);
+    }, []);
 
   const visible = chats.filter((c) => c.title.toLowerCase().includes(search.toLowerCase()));
 
@@ -75,10 +79,11 @@ export function BuildHistoryList({ chats: initial }: { chats: BuildChatSummary[]
             <SparklesIcon className="size-4 shrink-0 text-muted-foreground" />
             {renamingId === c.id ? (
               <input
-                autoFocus
+                ref={focusRenameInput}
                 value={renameDraft}
                 onChange={(e) => setRenameDraft(e.target.value)}
-                onBlur={() => void saveRename(c.id)}
+                onFocus={() => { renameFocused.current = true; }}
+                onBlur={() => { if (renameFocused.current) { renameFocused.current = false; void saveRename(c.id); } }}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") void saveRename(c.id);
                   if (e.key === "Escape") setRenamingId(null);
@@ -96,14 +101,15 @@ export function BuildHistoryList({ chats: initial }: { chats: BuildChatSummary[]
                 <button
                   type="button"
                   aria-label="Conversation actions"
-                  className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground opacity-0 group-hover:opacity-100"
+                  className="flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"
                 >
                   <MoreHorizontalIcon className="size-4" />
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
+              <DropdownMenuContent align="end" onCloseAutoFocus={(e) => e.preventDefault()}>
                 <DropdownMenuItem
                   onClick={() => {
+                    renameFocused.current = false;
                     setRenamingId(c.id);
                     setRenameDraft(c.title);
                   }}

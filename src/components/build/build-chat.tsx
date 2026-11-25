@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -203,6 +203,10 @@ export function BuildChat({
   const [historySearch, setHistorySearch] = useState("");
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
+  const renameFocused = useRef(false);
+  const focusRenameInput = useCallback((el: HTMLInputElement | null) => {
+      if (el) setTimeout(() => { el.focus(); el.select(); }, 60);
+    }, []);
   const [connectorsOpen, setConnectorsOpen] = useState(false);
   const [space, setSpace] = useState<string | null>(initialSpace);
   const spaceProject = space ? (projects.find((p) => p.id === space) ?? null) : null;
@@ -420,10 +424,11 @@ export function BuildChat({
                   <SparklesIcon className="size-4 shrink-0 text-muted-foreground" />
                   {renamingId === c.id ? (
                     <input
-                      autoFocus
+                      ref={focusRenameInput}
                       value={renameDraft}
                       onChange={(e) => setRenameDraft(e.target.value)}
-                      onBlur={() => void saveRename(c.id)}
+                      onFocus={() => { renameFocused.current = true; }}
+                      onBlur={() => { if (renameFocused.current) { renameFocused.current = false; void saveRename(c.id); } }}
                       onKeyDown={(e) => {
                         if (e.key === "Enter") void saveRename(c.id);
                         if (e.key === "Escape") setRenamingId(null);
@@ -437,13 +442,14 @@ export function BuildChat({
                   )}
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <button type="button" aria-label="Conversation actions" className="rounded-full p-1 text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-background">
+                      <button type="button" aria-label="Conversation actions" className="rounded-full p-1 text-muted-foreground hover:bg-background">
                         <MoreHorizontalIcon className="size-4" />
                       </button>
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
+                    <DropdownMenuContent align="end" onCloseAutoFocus={(e) => e.preventDefault()}>
                       <DropdownMenuItem
                         onClick={() => {
+                          renameFocused.current = false;
                           setRenamingId(c.id);
                           setRenameDraft(c.title);
                         }}

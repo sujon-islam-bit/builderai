@@ -17,7 +17,6 @@ import {
   SearchIcon,
   SettingsIcon,
   ShieldIcon,
-  SparklesIcon,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -26,6 +25,7 @@ import { useEffect, useState } from "react";
 import { deleteConversation, listUserChats, renameConversation } from "@/lib/actions/conversations";
 import { getSidebarInfo, type SidebarInfo } from "@/lib/actions/sidebar";
 import { confirmLeave } from "@/components/builder/unsaved-changes";
+import { SidebarChatRow } from "@/components/sidebar-chat-row";
 import { SidebarCreateMenu } from "@/components/sidebar-create-menu";
 import { Button } from "@/components/ui/button";
 import {
@@ -115,6 +115,17 @@ export function AppSidebar({ flush = false }: { flush?: boolean }) {
     };
   }, [pathname]);
 
+  // Chat rows ask for a refetch after they rename/delete a chat.
+  useEffect(() => {
+    const onRefresh = () => {
+      getSidebarInfo()
+        .then((row) => setInfo(row))
+        .catch(() => undefined);
+    };
+    window.addEventListener("builderai:sidebar-refresh", onRefresh);
+    return () => window.removeEventListener("builderai:sidebar-refresh", onRefresh);
+  }, []);
+
   return (
     <>
       {overlay && (
@@ -191,12 +202,7 @@ export function AppSidebar({ flush = false }: { flush?: boolean }) {
             </div>
             <nav className="grid gap-0.5">
               {info.recentChats.map((chat) => (
-                <Row
-                  key={chat.id}
-                  item={{ href: `/build?c=${chat.id}`, label: chat.title, icon: SparklesIcon }}
-                  pathname={pathname}
-                  chatId={chatId}
-                />
+                <SidebarChatRow key={chat.id} chat={chat} />
               ))}
             </nav>
           </div>
