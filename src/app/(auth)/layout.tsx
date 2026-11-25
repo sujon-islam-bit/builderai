@@ -5,7 +5,7 @@ import { getCurrentUser } from "@/lib/session";
 
 /** A real session leaves sign-in and sign-up. A stale cookie does not. */
 async function SignedOutOnly({ children }: { children: React.ReactNode }) {
-  if (await getCurrentUser()) redirect("/assistant");
+  if (await getCurrentUser()) redirect("/build");
   return children;
 }
 

@@ -473,7 +473,7 @@ export function BuildChat({
                       </div>
                       <div className="ml-auto flex shrink-0 gap-2">
                         <Button asChild size="sm" variant="secondary">
-                          <Link href={`/assistant?agent=${m.createdAgentId}`}>Chat with it</Link>
+                          <Link href={`/agents/${m.createdAgentId}`}>Chat with it</Link>
                         </Button>
                         <Button asChild size="sm">
                           <Link href={`/agents/${m.createdAgentId}`}>Open in builder</Link>

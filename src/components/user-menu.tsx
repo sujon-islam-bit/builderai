@@ -72,7 +72,7 @@ export function UserMenu({ user, plan }: { user: MenuUser; plan: "free" | "pro" 
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild>
-          <Link href="/assistant">
+          <Link href="/build">
             <BotIcon /> Assistant
           </Link>
         </DropdownMenuItem>
