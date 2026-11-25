@@ -1,10 +1,11 @@
 "use client";
 
-import { PlusIcon } from "lucide-react";
+import { FileUserIcon, GlobeIcon, LayersIcon, PlusIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { createAgent } from "@/lib/actions/agents";
+import { listProjects, type ProjectSummary } from "@/lib/actions/projects";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -21,10 +22,11 @@ import { cn } from "@/lib/utils";
  * The sidebar "+" create menu, cloned from n8n's (desktop = mobile, same items,
  * same order): New workflow / New agent / New credential / New variable /
  * New folder / New data table / New project (Upgrade, disabled) / New AI chat.
- * Every "›" opens a "Create in" flyout: Personal / My project — and New
- * variable adds Global first, exactly like theirs. Rows whose feature is not
- * built yet stay visibly "Soon" (never fake); New project is disabled with an
- * Upgrade pill, same as n8n's.
+ * Every "›" opens a "Create in" flyout whose rows carry n8n's icons — a
+ * document icon for Personal, a stacked-tray icon for a project — and every
+ * destination WORKS: creating files the new item into that space. Rows whose
+ * feature is not built yet stay visibly "Soon" (never fake); New project is
+ * disabled with an Upgrade pill, same as n8n's (extra projects are paid).
  */
 function SoonTag() {
   return (
@@ -41,10 +43,23 @@ function CreateInLabel() {
 export function SidebarCreateMenu({ className }: { className?: string }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
+  const [projects, setProjects] = useState<ProjectSummary[]>([]);
 
-  const newWorkflow = () => {
+  useEffect(() => {
+    let live = true;
+    listProjects()
+      .then((rows) => {
+        if (live) setProjects(rows);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  const newWorkflow = (projectId: string | null) => {
     startTransition(async () => {
-      const result = await createAgent({ name: "Untitled workflow" });
+      const result = await createAgent({ name: "Untitled workflow", projectId });
       if (!result.ok) {
         toast.error(result.error);
         return;
@@ -71,12 +86,18 @@ export function SidebarCreateMenu({ className }: { className?: string }) {
           <DropdownMenuSubTrigger>New workflow</DropdownMenuSubTrigger>
           <DropdownMenuSubContent className="w-52">
             <CreateInLabel />
-            <DropdownMenuItem onClick={newWorkflow} disabled={pending}>
-              Personal
+            <DropdownMenuItem onClick={() => newWorkflow(null)} disabled={pending}>
+              <FileUserIcon className="size-4 text-muted-foreground" /> Personal
             </DropdownMenuItem>
-            <DropdownMenuItem disabled>
-              My project <SoonTag />
-            </DropdownMenuItem>
+            {projects.map((project) => (
+              <DropdownMenuItem
+                key={project.id}
+                onClick={() => newWorkflow(project.id)}
+                disabled={pending}
+              >
+                <LayersIcon className="size-4 text-muted-foreground" /> {project.name}
+              </DropdownMenuItem>
+            ))}
           </DropdownMenuSubContent>
         </DropdownMenuSub>
 
@@ -84,10 +105,17 @@ export function SidebarCreateMenu({ className }: { className?: string }) {
           <DropdownMenuSubTrigger>New agent</DropdownMenuSubTrigger>
           <DropdownMenuSubContent className="w-52">
             <CreateInLabel />
-            <DropdownMenuItem onClick={() => router.push("/build")}>Personal</DropdownMenuItem>
-            <DropdownMenuItem disabled>
-              My project <SoonTag />
+            <DropdownMenuItem onClick={() => router.push("/build")}>
+              <FileUserIcon className="size-4 text-muted-foreground" /> Personal
             </DropdownMenuItem>
+            {projects.map((project) => (
+              <DropdownMenuItem
+                key={project.id}
+                onClick={() => router.push(`/build?space=${project.id}`)}
+              >
+                <LayersIcon className="size-4 text-muted-foreground" /> {project.name}
+              </DropdownMenuItem>
+            ))}
           </DropdownMenuSubContent>
         </DropdownMenuSub>
 
@@ -96,11 +124,16 @@ export function SidebarCreateMenu({ className }: { className?: string }) {
           <DropdownMenuSubContent className="w-52">
             <CreateInLabel />
             <DropdownMenuItem onClick={() => router.push("/personal/credentials?create=1")}>
-              Personal
+              <FileUserIcon className="size-4 text-muted-foreground" /> Personal
             </DropdownMenuItem>
-            <DropdownMenuItem disabled>
-              My project <SoonTag />
-            </DropdownMenuItem>
+            {projects.map((project) => (
+              <DropdownMenuItem
+                key={project.id}
+                onClick={() => router.push(`/projects/${project.id}?tab=credentials&create=1`)}
+              >
+                <LayersIcon className="size-4 text-muted-foreground" /> {project.name}
+              </DropdownMenuItem>
+            ))}
           </DropdownMenuSubContent>
         </DropdownMenuSub>
 
@@ -109,14 +142,16 @@ export function SidebarCreateMenu({ className }: { className?: string }) {
           <DropdownMenuSubContent className="w-52">
             <CreateInLabel />
             <DropdownMenuItem disabled>
-              Global <SoonTag />
+              <GlobeIcon className="size-4 text-muted-foreground" /> Global <SoonTag />
             </DropdownMenuItem>
             <DropdownMenuItem disabled>
-              Personal <SoonTag />
+              <FileUserIcon className="size-4 text-muted-foreground" /> Personal <SoonTag />
             </DropdownMenuItem>
-            <DropdownMenuItem disabled>
-              My project <SoonTag />
-            </DropdownMenuItem>
+            {projects.map((project) => (
+              <DropdownMenuItem key={project.id} disabled>
+                <LayersIcon className="size-4 text-muted-foreground" /> {project.name} <SoonTag />
+              </DropdownMenuItem>
+            ))}
           </DropdownMenuSubContent>
         </DropdownMenuSub>
 
@@ -129,11 +164,13 @@ export function SidebarCreateMenu({ className }: { className?: string }) {
           <DropdownMenuSubContent className="w-52">
             <CreateInLabel />
             <DropdownMenuItem disabled>
-              Personal <SoonTag />
+              <FileUserIcon className="size-4 text-muted-foreground" /> Personal <SoonTag />
             </DropdownMenuItem>
-            <DropdownMenuItem disabled>
-              My project <SoonTag />
-            </DropdownMenuItem>
+            {projects.map((project) => (
+              <DropdownMenuItem key={project.id} disabled>
+                <LayersIcon className="size-4 text-muted-foreground" /> {project.name} <SoonTag />
+              </DropdownMenuItem>
+            ))}
           </DropdownMenuSubContent>
         </DropdownMenuSub>
 

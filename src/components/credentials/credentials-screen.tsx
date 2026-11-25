@@ -44,6 +44,11 @@ export function CredentialsScreen({
   userEmail,
   flag,
   openCreate = false,
+  projectId = null,
+  embedded = false,
+  heading = "Personal",
+  createWorkflowHref = "/personal",
+  buildHref = "/build",
 }: {
   credentials: CredentialSummary[];
   googleReady: boolean;
@@ -51,6 +56,13 @@ export function CredentialsScreen({
   userEmail: string;
   flag: string | null;
   openCreate?: boolean;
+  /** When set, new connections are filed into this project. */
+  projectId?: string | null;
+  /** Inside a project page: the page provides the heading + tabs. */
+  embedded?: boolean;
+  heading?: string;
+  createWorkflowHref?: string;
+  buildHref?: string;
 }) {
   const router = useRouter();
   const [createOpen, setCreateOpen] = useState(openCreate);
@@ -58,17 +70,19 @@ export function CredentialsScreen({
   useEffect(() => {
     if (flag === "connected") toast.success("Gmail connected — you can use it in workflow steps now.");
     if (flag === "error") toast.error("The Google connection did not finish. Please try again.");
-    if (flag) router.replace("/personal/credentials");
+    if (flag) router.replace(window.location.pathname);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flag]);
 
   return (
-    <div className="mx-auto w-full max-w-[1100px] p-4 sm:p-6">
+    <div className={embedded ? "w-full" : "mx-auto w-full max-w-[1100px] p-4 sm:p-6"}>
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold">Personal</h1>
-          <p className="mt-0.5 text-sm text-muted-foreground">Workflows, credentials and data tables owned by you</p>
-        </div>
+        {!embedded && (
+          <div>
+            <h1 className="text-xl font-semibold">{heading}</h1>
+            <p className="mt-0.5 text-sm text-muted-foreground">Workflows, credentials and data tables owned by you</p>
+          </div>
+        )}
         <div className="flex">
           <Button className="rounded-r-none bg-brand text-white hover:bg-brand/90" onClick={() => setCreateOpen(true)}>
             Create credential
@@ -81,29 +95,31 @@ export function CredentialsScreen({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem asChild>
-                <Link href="/personal">Create workflow</Link>
+                <Link href={createWorkflowHref}>Create workflow</Link>
               </DropdownMenuItem>
               <DropdownMenuItem disabled>Create variable — soon</DropdownMenuItem>
               <DropdownMenuItem disabled>Create data table — soon</DropdownMenuItem>
               <DropdownMenuItem asChild>
-                <Link href="/build">Create agent</Link>
+                <Link href={buildHref}>Create agent</Link>
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
       </div>
 
-      <div className="mt-5 flex gap-5 overflow-x-auto border-b text-sm whitespace-nowrap">
-        <Link href="/personal" className="pb-2 text-muted-foreground hover:text-foreground">
-          Workflows
-        </Link>
-        <span className="border-b-2 border-foreground pb-2 font-medium">Credentials</span>
-        <Link href="/executions" className="pb-2 text-muted-foreground hover:text-foreground">
-          Executions
-        </Link>
-        <span className="pb-2 text-muted-foreground/60">Variables — soon</span>
-        <span className="pb-2 text-muted-foreground/60">Data tables — soon</span>
-      </div>
+      {!embedded && (
+        <div className="mt-5 flex gap-5 overflow-x-auto border-b text-sm whitespace-nowrap">
+          <Link href="/personal" className="pb-2 text-muted-foreground hover:text-foreground">
+            Workflows
+          </Link>
+          <span className="border-b-2 border-foreground pb-2 font-medium">Credentials</span>
+          <Link href="/executions" className="pb-2 text-muted-foreground hover:text-foreground">
+            Executions
+          </Link>
+          <span className="pb-2 text-muted-foreground/60">Variables — soon</span>
+          <span className="pb-2 text-muted-foreground/60">Data tables — soon</span>
+        </div>
+      )}
 
       {credentials.length === 0 ? (
         <div className="flex flex-col items-center py-20 text-center">
@@ -124,7 +140,7 @@ export function CredentialsScreen({
         </ul>
       )}
 
-      <CreateCredentialDialog open={createOpen} onOpenChange={setCreateOpen} googleReady={googleReady} userName={userName} userEmail={userEmail} />
+      <CreateCredentialDialog open={createOpen} onOpenChange={setCreateOpen} googleReady={googleReady} userName={userName} userEmail={userEmail} projectId={projectId} />
     </div>
   );
 }
@@ -263,12 +279,14 @@ function CreateCredentialDialog({
   googleReady,
   userName,
   userEmail,
+  projectId = null,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   googleReady: boolean;
   userName: string;
   userEmail: string;
+  projectId?: string | null;
 }) {
   const [step, setStep] = useState<"pick" | "gmail">("pick");
   const [tab, setTab] = useState<"connection" | "sharing" | "details">("connection");
@@ -354,7 +372,7 @@ function CreateCredentialDialog({
                       <>
                         <div className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
                           ⚠ Connect your account to use this credential
-                          <a href="/api/credentials/google/connect" className="mt-2 flex w-fit items-center gap-2 rounded-md border bg-white px-3 py-1.5 font-medium text-foreground shadow-sm dark:bg-background">
+                          <a href={projectId ? `/api/credentials/google/connect?project=${projectId}` : "/api/credentials/google/connect"} className="mt-2 flex w-fit items-center gap-2 rounded-md border bg-white px-3 py-1.5 font-medium text-foreground shadow-sm dark:bg-background">
                             <span className="font-bold text-blue-600">G</span> Sign in with Google
                           </a>
                         </div>

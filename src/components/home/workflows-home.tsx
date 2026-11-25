@@ -10,9 +10,11 @@ import {
   CodeIcon,
   CopyIcon,
   EllipsisIcon,
+  FileUserIcon,
   FlagIcon,
   GitBranchIcon,
   KeyRoundIcon,
+  LayersIcon,
   ListIcon,
   MergeIcon,
   MinusIcon,
@@ -36,10 +38,13 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { createAgent, duplicateAgent, setAgentArchived, setAgentFavorite } from "@/lib/actions/agents";
+import { toast } from "sonner";
+import { createAgent, duplicateAgent, setAgentArchived, setAgentFavorite, setAgentPublished } from "@/lib/actions/agents";
+import { moveAgent, type ProjectSummary } from "@/lib/actions/projects";
 import type { AgentSummary } from "@/lib/agents/data";
 import { formatRelative } from "@/lib/format";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -79,8 +84,26 @@ const SORTS: { key: SortKey; label: string }[] = [
 ];
 
 /** The Workflows home, mirroring n8n's: heading + counts, search, sort,
- * Create workflow split button, and workflow cards under "Personal". */
-export function WorkflowsHome({ agents, templateCount }: { agents: AgentSummary[]; templateCount: number }) {
+ * Create workflow split button, and workflow cards under the space's name.
+ * Used for the Personal page (spaceId null) and for a project's page. */
+export function WorkflowsHome({
+  agents,
+  templateCount,
+  projects = [],
+  spaceId = null,
+  sectionLabel = "Personal",
+  credentialsHref = "/personal/credentials",
+  buildHref = "/build",
+}: {
+  agents: AgentSummary[];
+  templateCount: number;
+  projects?: ProjectSummary[];
+  /** The space this list shows: null = Personal, otherwise a project id. */
+  spaceId?: string | null;
+  sectionLabel?: string;
+  credentialsHref?: string;
+  buildHref?: string;
+}) {
   const router = useRouter();
   const [rows, setRows] = useState(agents);
   const [query, setQuery] = useState("");
@@ -88,6 +111,23 @@ export function WorkflowsHome({ agents, templateCount }: { agents: AgentSummary[
   const [showArchived, setShowArchived] = useState(false);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [moveTarget, setMoveTarget] = useState<AgentSummary | null>(null);
+  const [moving, setMoving] = useState(false);
+
+  async function onMove(dest: string | null) {
+    if (!moveTarget) return;
+    setMoving(true);
+    const result = await moveAgent(moveTarget.id, dest);
+    setMoving(false);
+    if (!result.ok) {
+      toast.error(result.error);
+      return;
+    }
+    toast.success(`Moved “${moveTarget.name}” to ${dest === null ? "Personal" : (projects.find((p) => p.id === dest)?.name ?? "the project")}.`);
+    if (dest !== spaceId) setRows((list) => list.filter((a) => a.id !== moveTarget.id));
+    else patch(moveTarget.id, { projectId: dest });
+    setMoveTarget(null);
+  }
 
   const active = useMemo(() => rows.filter((a) => !a.archived), [rows]);
   const archived = useMemo(() => rows.filter((a) => a.archived), [rows]);
@@ -107,7 +147,7 @@ export function WorkflowsHome({ agents, templateCount }: { agents: AgentSummary[
   async function onCreateWorkflow() {
     setCreating(true);
     setError(null);
-    const result = await createAgent({ name: "Untitled workflow" });
+    const result = await createAgent({ name: "Untitled workflow", projectId: spaceId });
     setCreating(false);
     if (!result.ok) {
       setError(result.error);
@@ -156,7 +196,7 @@ export function WorkflowsHome({ agents, templateCount }: { agents: AgentSummary[
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={() => router.push("/personal/credentials")}>
+              <DropdownMenuItem onSelect={() => router.push(credentialsHref)}>
                 <KeyRoundIcon className="size-4" /> Create credential
               </DropdownMenuItem>
               <DropdownMenuItem disabled>
@@ -167,7 +207,7 @@ export function WorkflowsHome({ agents, templateCount }: { agents: AgentSummary[
                 <TableIcon className="size-4" /> Create data table
                 <span className="ml-auto rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium uppercase">Soon</span>
               </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => router.push("/build")}>
+              <DropdownMenuItem onSelect={() => router.push(buildHref)}>
                 <BotIcon className="size-4" /> Create agent
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -176,14 +216,14 @@ export function WorkflowsHome({ agents, templateCount }: { agents: AgentSummary[
       </div>
       {error && <p className="mt-3 text-sm text-destructive">{error}</p>}
 
-      <h2 className="mt-8 text-sm font-medium text-muted-foreground">Personal</h2>
+      <h2 className="mt-8 text-sm font-medium text-muted-foreground">{sectionLabel}</h2>
       <div className="mt-3 grid gap-2">
         {visible.length === 0 ? (
           <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
             {query ? "No workflows match your search." : "No workflows yet. Create your first workflow to get started."}
           </p>
         ) : (
-          visible.map((agent) => <WorkflowCard key={agent.id} agent={agent} patch={patch} />)
+          visible.map((agent) => <WorkflowCard key={agent.id} agent={agent} patch={patch} onMove={setMoveTarget} />)
         )}
       </div>
 
@@ -201,17 +241,57 @@ export function WorkflowsHome({ agents, templateCount }: { agents: AgentSummary[
           {showArchived && (
             <div className="mt-3 grid gap-2">
               {visibleArchived.map((agent) => (
-                <WorkflowCard key={agent.id} agent={agent} patch={patch} />
+                <WorkflowCard key={agent.id} agent={agent} patch={patch} onMove={setMoveTarget} />
               ))}
             </div>
           )}
         </>
       )}
+
+      <Dialog open={moveTarget !== null} onOpenChange={(open) => !open && setMoveTarget(null)}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Move workflow{moveTarget ? ` “${moveTarget.name}”` : ""}</DialogTitle>
+          </DialogHeader>
+          <div className="grid gap-1">
+            <button
+              type="button"
+              disabled={moving || moveTarget?.projectId === null}
+              onClick={() => onMove(null)}
+              className="flex items-center gap-2 rounded-md px-2 py-2 text-left text-sm hover:bg-muted disabled:opacity-50"
+            >
+              <FileUserIcon className="size-4 text-muted-foreground" /> Personal
+              {moveTarget?.projectId === null && <CheckIcon className="ml-auto size-4" />}
+            </button>
+            {projects.map((project) => (
+              <button
+                key={project.id}
+                type="button"
+                disabled={moving || moveTarget?.projectId === project.id}
+                onClick={() => onMove(project.id)}
+                className="flex items-center gap-2 rounded-md px-2 py-2 text-left text-sm hover:bg-muted disabled:opacity-50"
+              >
+                <LayersIcon className="size-4 text-muted-foreground" /> {project.name}
+                {moveTarget?.projectId === project.id && <CheckIcon className="ml-auto size-4" />}
+              </button>
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">Folder: No folder (project root)</p>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
 
-function WorkflowCard({ agent, patch }: { agent: AgentSummary; patch: (id: string, changes: Partial<AgentSummary>) => void }) {
+function WorkflowCard({
+  agent,
+  patch,
+  onMove,
+}: {
+  agent: AgentSummary;
+  patch: (id: string, changes: Partial<AgentSummary>) => void;
+  onMove: (agent: AgentSummary) => void;
+}) {
   const router = useRouter();
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -245,6 +325,16 @@ function WorkflowCard({ agent, patch }: { agent: AgentSummary; patch: (id: strin
     const result = await duplicateAgent(agent.id);
     setBusy(false);
     if (result.ok) router.refresh();
+  }
+
+  async function togglePublished() {
+    const next = !agent.published;
+    patch(agent.id, { published: next });
+    const result = await setAgentPublished(agent.id, next);
+    if (!result.ok) {
+      patch(agent.id, { published: agent.published });
+      toast.error(result.error);
+    }
   }
 
   return (
@@ -286,14 +376,8 @@ function WorkflowCard({ agent, patch }: { agent: AgentSummary; patch: (id: strin
           <DropdownMenuItem onSelect={duplicate}>
             <CopyIcon className="size-4" /> Duplicate
           </DropdownMenuItem>
-          <DropdownMenuItem disabled>
-            Move
-            <span className="ml-auto rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium uppercase">Soon</span>
-          </DropdownMenuItem>
-          <DropdownMenuItem disabled>
-            Publish
-            <span className="ml-auto rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium uppercase">Soon</span>
-          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => onMove(agent)}>Move</DropdownMenuItem>
+          <DropdownMenuItem onSelect={togglePublished}>{agent.published ? "Unpublish" : "Publish"}</DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={toggleArchived}>
             <ArchiveIcon className="size-4" /> {agent.archived ? "Unarchive" : "Archive"}

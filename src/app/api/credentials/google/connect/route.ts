@@ -6,7 +6,7 @@ import { getCurrentUser } from "@/lib/session";
  * GET /api/credentials/google/connect — start the Google OAuth flow for a
  * Gmail credential. The state cookie ties the callback to this user.
  */
-export async function GET() {
+export async function GET(request: Request) {
   const user = await getCurrentUser();
   if (!user) return Response.json({ error: "Sign in first." }, { status: 401 });
   if (!googleOAuthConfigured()) {
@@ -17,9 +17,19 @@ export async function GET() {
   }
   const state = randomBytes(24).toString("hex");
   const response = Response.redirect(googleAuthUrl(state), 302);
+  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
   response.headers.append(
     "Set-Cookie",
-    `google_oauth_state=${state}; Path=/; HttpOnly; SameSite=Lax; Max-Age=600${process.env.NODE_ENV === "production" ? "; Secure" : ""}`,
+    `google_oauth_state=${state}; Path=/; HttpOnly; SameSite=Lax; Max-Age=600${secure}`,
   );
+  // "Create in" context: when the connect starts inside a project, remember
+  // it so the callback files the new credential into that project.
+  const project = new URL(request.url).searchParams.get("project");
+  if (project) {
+    response.headers.append(
+      "Set-Cookie",
+      `google_oauth_project=${encodeURIComponent(project)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=600${secure}`,
+    );
+  }
   return response;
 }

@@ -45,6 +45,7 @@ model User {
   approvals     ApprovalRequest[]
   builderChats  BuilderChat[]
   credentials   Credential[]
+  projects      Project[]
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
   sessions      Session[]
@@ -129,6 +130,9 @@ model Agent {
   /// Published from the editor (n8n-style): scheduled automations only fire
   /// for published workflows. Existing rows were backfilled to true.
   published     Boolean        @default(false)
+  /// Owning project (n8n-style spaces): null = the user's Personal space.
+  projectId     String?
+  project       Project?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
   triggers      AgentTrigger[]
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
@@ -395,9 +399,31 @@ model Credential {
   description String?  @db.Text
   /// Encrypted JSON: { accessToken, refreshToken, expiresAt, scope }.
   data        String   @db.Text
+  /// Owning project (n8n-style spaces): null = the user's Personal space.
+  projectId   String?
+  project     Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   @@index([userId, type])
   @@map("credential")
+}
+
+/// A project space (n8n-style): owns workflows and credentials. Every user
+/// gets one default project ("My project"); Personal is the null space.
+model Project {
+  id          String       @id @default(cuid())
+  userId      String
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  description String       @default("")
+  /// The one project every account gets; it cannot be deleted.
+  isDefault   Boolean      @default(false)
+  agents      Agent[]
+  credentials Credential[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@index([userId])
+  @@map("project")
 }

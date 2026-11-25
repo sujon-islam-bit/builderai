@@ -9,12 +9,19 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-type BuildSearchParams = Promise<{ c?: string }>;
+type BuildSearchParams = Promise<{ c?: string; space?: string }>;
 
 /** Build-with-AI: describe an agent in plain words, the assistant builds it. */
 async function Build({ searchParams }: { searchParams: BuildSearchParams }) {
-  const { c } = await searchParams;
+  const { c, space } = await searchParams;
   const user = await requireUser();
+
+  const projectRows = await prisma.project.findMany({
+    where: { userId: user.id },
+    orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }],
+    select: { id: true, name: true },
+  });
+  const initialSpace = space && projectRows.some((p) => p.id === space) ? space : null;
 
   const chatRows = await prisma.builderChat.findMany({
     where: { userId: user.id },
@@ -47,7 +54,15 @@ async function Build({ searchParams }: { searchParams: BuildSearchParams }) {
     }));
   }
 
-  return <BuildChat chats={chats} initialChatId={open?.id ?? null} initialMessages={initialMessages} />;
+  return (
+    <BuildChat
+      chats={chats}
+      initialChatId={open?.id ?? null}
+      initialMessages={initialMessages}
+      projects={projectRows}
+      initialSpace={initialSpace}
+    />
+  );
 }
 
 export default function BuildPage({ searchParams }: { searchParams: BuildSearchParams }) {

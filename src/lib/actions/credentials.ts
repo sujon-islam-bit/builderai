@@ -19,14 +19,20 @@ export interface CredentialSummary {
   email: string | null;
   description: string | null;
   createdAt: string;
+  /** Owning project id; null = Personal space. */
+  projectId: string | null;
 }
 
-export async function listCredentials(): Promise<CredentialSummary[]> {
+/**
+ * The user's credentials. `scope`: undefined = every space, null = Personal
+ * only, a project id = that project only.
+ */
+export async function listCredentials(scope?: string | null): Promise<CredentialSummary[]> {
   const user = await requireUser();
   const rows = await prisma.credential.findMany({
-    where: { userId: user.id },
+    where: { userId: user.id, ...(scope !== undefined ? { projectId: scope } : {}) },
     orderBy: { createdAt: "asc" },
-    select: { id: true, type: true, name: true, email: true, description: true, createdAt: true },
+    select: { id: true, type: true, name: true, email: true, description: true, createdAt: true, projectId: true },
   });
   return rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() }));
 }

@@ -89,13 +89,14 @@ export async function gmailProfileEmail(accessToken: string): Promise<string | n
   return json?.emailAddress ?? null;
 }
 
-export async function saveGmailCredential(userId: string, tokens: GmailTokens, email: string | null) {
+export async function saveGmailCredential(userId: string, tokens: GmailTokens, email: string | null, projectId?: string | null) {
   return prisma.credential.create({
     data: {
       userId,
       type: "gmail",
       name: email ?? "Gmail account",
       email,
+      projectId: projectId ?? null,
       data: encryptSecret(JSON.stringify(tokens)),
     },
   });

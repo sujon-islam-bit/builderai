@@ -90,6 +90,8 @@ import { WorkflowRunDialog } from "./workflow-run-dialog";
 interface AgentBuilderProps {
   agent: { id: string; name: string; description: string; favorite: boolean; published: boolean };
   initialGraph: AgentGraph;
+  spaceName?: string;
+  spaceHref?: string;
 }
 
 /** For useSyncExternalStore: a "store" that never changes, used only to tell hydration
@@ -104,7 +106,7 @@ export function AgentBuilder(props: AgentBuilderProps) {
   );
 }
 
-function BuilderInner({ agent, initialGraph }: AgentBuilderProps) {
+function BuilderInner({ agent, initialGraph, spaceName, spaceHref }: AgentBuilderProps) {
   const initial = useMemo(() => graphToFlow(initialGraph), [initialGraph]);
   const [nodes, setNodes, onNodesChange] = useNodesState<FlowNode>(initial.nodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState<FlowEdge>(initial.edges);
@@ -668,6 +670,8 @@ function BuilderInner({ agent, initialGraph }: AgentBuilderProps) {
         <BuilderTopbar
           agentId={agent.id}
           name={meta.name}
+          spaceName={spaceName}
+          spaceHref={spaceHref}
           favorite={favorite}
           published={published}
           dirty={dirty}

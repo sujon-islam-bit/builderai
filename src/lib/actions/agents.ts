@@ -28,15 +28,27 @@ function firstError(error: z.ZodError) {
   return error.issues[0]?.message ?? "Invalid input";
 }
 
-export async function createAgent(input: { name: string; description?: string }): Promise<ActionResult<{ id: string }>> {
+export async function createAgent(
+  input: { name: string; description?: string; projectId?: string | null },
+): Promise<ActionResult<{ id: string }>> {
   const user = await requireUser();
   const limit = await agentLimitError(user.id);
   if (limit) return { ok: false, error: limit };
   const parsed = agentMetaSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
 
+  let projectId: string | null = null;
+  if (input.projectId) {
+    const project = await prisma.project.findFirst({
+      where: { id: input.projectId, userId: user.id },
+      select: { id: true },
+    });
+    if (!project) return { ok: false, error: "Project not found" };
+    projectId = project.id;
+  }
+
   const agent = await prisma.agent.create({
-    data: { userId: user.id, ...parsed.data, graph: graphToJson(createDefaultGraph()) },
+    data: { userId: user.id, ...parsed.data, projectId, graph: graphToJson(createDefaultGraph()) },
   });
   revalidatePath("/dashboard");
   return { ok: true, data: { id: agent.id } };
@@ -91,6 +103,7 @@ export async function duplicateAgent(agentId: string): Promise<ActionResult<{ id
       name: `${source.name} (copy)`.slice(0, 80),
       description: source.description,
       templateId: source.templateId,
+      projectId: source.projectId,
       graph: source.graph ?? graphToJson(createDefaultGraph()),
     },
   });

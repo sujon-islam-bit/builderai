@@ -8,7 +8,8 @@ import {
   ChevronRightIcon,
   ClockIcon,
   CopyIcon,
-  FolderIcon,
+  FileUserIcon,
+  LayersIcon,
   LoaderCircleIcon,
   MicIcon,
   MoreHorizontalIcon,
@@ -180,10 +181,15 @@ export function BuildChat({
   chats,
   initialChatId,
   initialMessages,
+  projects = [],
+  initialSpace = null,
 }: {
   chats: BuildChatSummary[];
   initialChatId: string | null;
   initialMessages: BuildChatMessage[];
+  projects?: { id: string; name: string }[];
+  /** The space the assistant builds into: a project id, or null = Personal. */
+  initialSpace?: string | null;
 }) {
   const router = useRouter();
   const [chatId, setChatId] = useState<string | null>(initialChatId);
@@ -198,6 +204,8 @@ export function BuildChat({
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
   const [connectorsOpen, setConnectorsOpen] = useState(false);
+  const [space, setSpace] = useState<string | null>(initialSpace);
+  const spaceProject = space ? (projects.find((p) => p.id === space) ?? null) : null;
   const [approvalMode, setApprovalMode] = useState<"ask" | "auto">("ask");
   const [listening, setListening] = useState(false);
   const [showScrollDown, setShowScrollDown] = useState(false);
@@ -238,7 +246,7 @@ export function BuildChat({
       const res = await fetch("/api/build-chat", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ chatId, message }),
+        body: JSON.stringify({ chatId, message, space }),
       });
       if (!res.ok || !res.body) {
         const data = (await res.json().catch(() => null)) as { error?: string } | null;
@@ -610,24 +618,34 @@ export function BuildChat({
             </div>
           </div>
 
-          {/* Personal space bar */}
+          {/* Space bar: which space the assistant builds into (n8n-style). */}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button type="button" className="mt-2 flex h-10 w-full items-center gap-2 rounded-xl bg-muted px-3.5 text-sm hover:bg-muted/70">
-                <FolderIcon className="size-4 text-muted-foreground" />
-                Personal space
+                {spaceProject ? (
+                  <LayersIcon className="size-4 text-muted-foreground" />
+                ) : (
+                  <FileUserIcon className="size-4 text-muted-foreground" />
+                )}
+                {spaceProject ? spaceProject.name : "Personal space"}
                 <ChevronDownIcon className="ml-auto size-4 text-muted-foreground" />
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-56">
-              <DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setSpace(null)}>
+                <FileUserIcon className="size-4 text-muted-foreground" />
                 <span className="flex flex-1 items-center gap-1.5">
-                  Personal space <CheckIcon className="size-4" />
+                  Personal space {!spaceProject && <CheckIcon className="size-4" />}
                 </span>
               </DropdownMenuItem>
-              <DropdownMenuItem disabled title="Projects arrive in a later clone phase">
-                My project
-              </DropdownMenuItem>
+              {projects.map((project) => (
+                <DropdownMenuItem key={project.id} onSelect={() => setSpace(project.id)}>
+                  <LayersIcon className="size-4 text-muted-foreground" />
+                  <span className="flex flex-1 items-center gap-1.5">
+                    {project.name} {spaceProject?.id === project.id && <CheckIcon className="size-4" />}
+                  </span>
+                </DropdownMenuItem>
+              ))}
             </DropdownMenuContent>
           </DropdownMenu>
         </form>

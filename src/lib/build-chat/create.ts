@@ -38,6 +38,8 @@ export interface CreateAgentSpec {
   systemPrompt: string;
   tools: string[];
   welcomeMessage?: string;
+  /** Owning project (chat space); null/omitted = Personal. */
+  projectId?: string | null;
 }
 
 /**
@@ -84,7 +86,7 @@ export async function createAgentFromSpec(
   if (errors.length > 0) return { ok: false, error: errors.map((e) => e.message).join(" ") };
 
   const agent = await prisma.agent.create({
-    data: { userId, name, description, graph: graphToJson(graph) },
+    data: { userId, name, description, projectId: spec.projectId ?? null, graph: graphToJson(graph) },
     select: { id: true, name: true },
   });
   return { ok: true, id: agent.id, name: agent.name };
@@ -143,6 +145,8 @@ export interface WorkflowSpec {
   description?: string;
   nodes: WorkflowNodeSpec[];
   edges: WorkflowEdgeSpec[];
+  /** Owning project (chat space); null/omitted = Personal. */
+  projectId?: string | null;
 }
 
 const OPERATORS = [
@@ -551,7 +555,13 @@ export async function createWorkflowFromSpec(
   if (!built.ok) return built;
   const name = spec.name.trim().slice(0, 80) || "Untitled workflow";
   const agent = await prisma.agent.create({
-    data: { userId, name, description: (spec.description ?? "").trim().slice(0, 300), graph: graphToJson(built.graph) },
+    data: {
+      userId,
+      name,
+      description: (spec.description ?? "").trim().slice(0, 300),
+      projectId: spec.projectId ?? null,
+      graph: graphToJson(built.graph),
+    },
     select: { id: true, name: true },
   });
   return { ok: true, id: agent.id, name: agent.name };

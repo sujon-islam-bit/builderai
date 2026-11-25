@@ -26,6 +26,9 @@ import { confirmLeave } from "./unsaved-changes";
 interface BuilderTopbarProps {
   agentId: string;
   name: string;
+  /** The owning space for the breadcrumb: "Personal" or the project name. */
+  spaceName?: string;
+  spaceHref?: string;
   favorite: boolean;
   published: boolean;
   dirty: boolean;
@@ -64,7 +67,7 @@ export function BuilderTopbar(props: BuilderTopbarProps) {
       <Tooltip>
         <TooltipTrigger asChild>
           <Button variant="ghost" size="icon-sm" asChild>
-            <Link href="/personal" aria-label="Back to workflows" onNavigate={confirmLeave}>
+            <Link href={props.spaceHref ?? "/personal"} aria-label="Back to workflows" onNavigate={confirmLeave}>
               <ArrowLeftIcon />
             </Link>
           </Button>
@@ -72,8 +75,8 @@ export function BuilderTopbar(props: BuilderTopbarProps) {
         <TooltipContent>Back to workflows</TooltipContent>
       </Tooltip>
       <nav className="flex min-w-0 items-center gap-1 text-sm">
-        <Link href="/personal" onNavigate={confirmLeave} className="hidden shrink-0 text-muted-foreground hover:text-foreground sm:block">
-          Personal
+        <Link href={props.spaceHref ?? "/personal"} onNavigate={confirmLeave} className="hidden shrink-0 text-muted-foreground hover:text-foreground sm:block">
+          {props.spaceName ?? "Personal"}
         </Link>
         <span className="hidden text-muted-foreground sm:block">/</span>
         <button

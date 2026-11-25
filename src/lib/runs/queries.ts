@@ -42,10 +42,11 @@ export interface RunListItem {
 
 export async function listRuns(
   userId: string,
-  filter: { agentId?: string; status?: string; page?: number; from?: string; to?: string; take?: number },
+  filter: { agentId?: string; agentIds?: string[]; status?: string; page?: number; from?: string; to?: string; take?: number },
 ): Promise<{ runs: RunListItem[]; total: number; page: number; pages: number }> {
   const where: Prisma.RunWhereInput = { userId };
   if (filter.agentId) where.agentId = filter.agentId;
+  if (filter.agentIds) where.agentId = { in: filter.agentIds };
   if (filter.status && (STATUS_FILTERS as readonly string[]).includes(filter.status)) where.status = filter.status;
   const from = filter.from ? new Date(filter.from) : null;
   const to = filter.to ? new Date(filter.to) : null;

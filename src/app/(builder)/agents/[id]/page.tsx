@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AgentBuilder } from "@/components/builder/agent-builder";
 import { getAgentForUser } from "@/lib/agents/data";
+import { prisma } from "@/lib/prisma";
 import { createDefaultGraph } from "@/lib/agents/defaults";
 import { parseAgentGraph } from "@/lib/agents/schema";
 import { requireUser } from "@/lib/session";
@@ -19,10 +20,24 @@ async function BuilderLoader({ params }: { params: Promise<{ id: string }> }) {
   if (!agent) notFound();
 
   const graph = parseAgentGraph(agent.graph) ?? createDefaultGraph();
+  let spaceName = "Personal";
+  let spaceHref = "/personal";
+  if (agent.projectId) {
+    const project = await prisma.project.findFirst({
+      where: { id: agent.projectId, userId: user.id },
+      select: { name: true },
+    });
+    if (project) {
+      spaceName = project.name;
+      spaceHref = `/projects/${agent.projectId}`;
+    }
+  }
   return (
     <AgentBuilder
       agent={{ id: agent.id, name: agent.name, description: agent.description, favorite: agent.favorite, published: agent.published }}
       initialGraph={graph}
+      spaceName={spaceName}
+      spaceHref={spaceHref}
     />
   );
 }

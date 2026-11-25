@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Credentials" };
 
 async function CredentialsData({ flag, openCreate }: { flag: string | null; openCreate: boolean }) {
   const user = await requireUser();
-  const [credentials, ready] = await Promise.all([listCredentials(), googleConnectReady()]);
+  const [credentials, ready] = await Promise.all([listCredentials(null), googleConnectReady()]);
   return (
     <CredentialsScreen
       credentials={credentials}

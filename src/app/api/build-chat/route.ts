@@ -26,6 +26,8 @@ const MAX_TOOL_ROUNDS = 8;
 const bodySchema = z.object({
   chatId: z.string().min(1).nullish(),
   message: z.string().trim().min(1, "Message is required").max(8_000),
+  /** The space the assistant builds into: a project id, or null = Personal. */
+  space: z.string().min(1).nullish(),
 });
 
 function jsonError(status: number, error: string) {
@@ -72,6 +74,16 @@ export async function POST(request: Request) {
   const isStaff = userRow?.role === "owner" || userRow?.role === "support";
   if (adminSettings.maintenanceMode && !isStaff) {
     return jsonError(503, "BuilderAI is paused for maintenance. Try again soon.");
+  }
+
+  // The space selected in the chat's space bar: creations land there.
+  let spaceProjectId: string | null = null;
+  if (body.data.space) {
+    const project = await prisma.project.findFirst({
+      where: { id: body.data.space, userId: user.id },
+      select: { id: true },
+    });
+    if (project) spaceProjectId = project.id;
   }
 
   // Find or create the build chat, then save the user's message.
@@ -192,6 +204,7 @@ export async function POST(request: Request) {
                 systemPrompt: input.system_prompt ?? "",
                 tools: Array.isArray(input.tools) ? input.tools : [],
                 welcomeMessage: input.welcome_message,
+                projectId: spaceProjectId,
               });
               if (created.ok) {
                 createdAgentId = created.id;
@@ -216,6 +229,7 @@ export async function POST(request: Request) {
                 description: input.description ?? "",
                 nodes: Array.isArray(input.nodes) ? input.nodes : [],
                 edges: Array.isArray(input.edges) ? input.edges : [],
+                projectId: spaceProjectId,
               });
               if (created.ok) {
                 createdAgentId = created.id;
