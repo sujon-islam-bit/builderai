@@ -16,12 +16,13 @@ async function Build({ searchParams }: { searchParams: BuildSearchParams }) {
   const { c } = await searchParams;
   const user = await requireUser();
 
-  const chats = await prisma.builderChat.findMany({
+  const chatRows = await prisma.builderChat.findMany({
     where: { userId: user.id },
     orderBy: { updatedAt: "desc" },
     take: 20,
-    select: { id: true, title: true },
+    select: { id: true, title: true, updatedAt: true },
   });
+  const chats = chatRows.map((c) => ({ id: c.id, title: c.title, updatedAt: c.updatedAt.toISOString() }));
   const open = c ? chats.find((chat) => chat.id === c) ?? null : null;
 
   let initialMessages: BuildChatMessage[] = [];

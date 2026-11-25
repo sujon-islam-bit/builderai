@@ -35,9 +35,20 @@ function jsonError(status: number, error: string) {
 type BuildEvent =
   | { type: "chat"; chatId: string }
   | { type: "text"; text: string }
+  | { type: "step"; label: string }
   | { type: "created"; agentId: string; name: string }
   | { type: "done"; chatId: string }
   | { type: "error"; message: string };
+
+/** The step rows shown in the chat's "Thought for …" block (n8n-style). */
+const STEP_LABELS: Record<string, string> = {
+  create_agent: "Creating agent",
+  create_workflow: "Generating workflow",
+  get_agent: "Reading workflow",
+  update_agent: "Editing workflow",
+  run_agent: "Running workflow",
+  list_my_agents: "Listing your workflows",
+};
 
 /**
  * POST /api/build-chat — the Build-with-AI conversation.
@@ -166,6 +177,7 @@ export async function POST(request: Request) {
           messages.push({ role: "assistant", content: response.content });
           const results: Anthropic.Beta.BetaToolResultBlockParam[] = [];
           for (const call of toolUses) {
+            send({ type: "step", label: STEP_LABELS[call.name] ?? "Working" });
             if (call.name === "create_agent") {
               const input = call.input as {
                 name: string;
